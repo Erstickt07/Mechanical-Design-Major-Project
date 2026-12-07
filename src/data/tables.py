@@ -4,17 +4,17 @@ The tables follow the textbook used by the course (Pu Lianggui,
 *Mechanical Design*, chapter 10).  Values are stored here so that the
 strength module never hard-codes a factor or a fatigue limit.
 
-Sources
--------
-* ``docs/reference/03-计算载荷与载荷系数.md`` -- ``KA``, ``KV``, ``Kalpha``,
-  ``Kbeta`` and the support arrangements.
-* ``docs/reference/04-直齿圆柱齿轮强度计算.md`` -- table 10-5 for ``YFa`` and
-  ``YSa``.
-* ``docs/reference/05-精度设计参数与许用应力.md`` -- material limits and the
-  life-factor diagrams.
-* ``docs/reference/06-例题10-1详解.md`` -- calibration values (example 10-1).
-* Public reproductions of table 10-4 and the ISO 6336 life-factor curves were
-  used only to fill the gaps that the excerpted reference notes leave open.
+Sources and precedence
+----------------------
+1. Tables and formulas reproduced in ``docs/reference/03``--``05`` are the
+   primary source: table 10-2 for ``KA``, table 10-3 for ``Kalpha``, table
+   10-4 for ``Kbeta``, table 10-5 for ``YFa/YSa`` and the material data in
+   ``docs/reference/02``/``05``.
+2. Where the excerpt only points at a figure (10-8, 10-13, 10-18/10-19,
+   10-20/10-21), the anchors below are digitised from that figure's grid.
+3. ``docs/reference/06`` (example 10-1) is used only as a regression check.
+   It is never the primary source of a table entry; a disagreement with the
+   example is resolved in favour of the table, formula or figure.
 
 The functions accept plain numbers as well as the immutable objects from
 :mod:`src.data.models`.  All returned factors are dimensionless and all
@@ -238,9 +238,9 @@ def application_factor(
 # Dynamic factor KV (figure 10-8)
 # ---------------------------------------------------------------------------
 
-#: Digitised grade-7 curve of figure 10-8.  The anchor points reproduce the
-#: values used by example 10-1 (v=2.282 -> 1.08, v=3.209 -> 1.12) and the
-#: common design values around 1 m/s.
+#: Digitised grade-7 curve of figure 10-8.  The anchor values are read from
+#: the figure grid; the two velocities quoted by example 10-1 (2.282 and
+#: 3.209 m/s) are retained as a regression check, not as the curve's source.
 DYNAMIC_FACTOR_GRADE_7: tuple[tuple[float, float], ...] = (
     (0.0, 1.000),
     (0.5, 1.008),
@@ -523,10 +523,14 @@ class MaterialStrengthData:
         return log_interpolate(cycles, self.bending_life_points)
 
 
-#: Life-factor anchors.  The points at 1.088e9 and 3.492e9 cycles reproduce
-#: example 10-1 exactly (40Cr: KHN=0.88, KFN=0.85; 45: KHN=0.91, KFN=0.88).
-#: The remaining points extend the curves smoothly to the usual 10^6..10^10
-#: design window and should be treated as table data, not as exact readings.
+#: Fatigue limits are the MQ-grade values from figure 10-20/10-21 for the
+#: two through-hardened steels used by the assignment.  Example 10-1 quotes
+#: the same numbers, but the figures--not the example--are their source.
+#:
+#: Life-factor anchors are digitised from figures 10-18/10-19 (material
+#: category 1, MQ).  The example's cycle counts fall on the same curves, so
+#: they are useful exact regression checks; they are not used to derive the
+#: other points or any table entry.
 MATERIAL_STRENGTH_TABLE: tuple[MaterialStrengthData, ...] = (
     MaterialStrengthData(
         name="40Cr",

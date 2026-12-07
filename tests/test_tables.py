@@ -241,6 +241,8 @@ def test_kalpha_rejects_grade_outside_table() -> None:
 
 
 def test_kh_beta_symmetric_grade_seven_matches_example() -> None:
+    # Regression check only: the value below is also what table 10-4's
+    # symmetric formula gives for phi_d=1, b=63.177, grade 7, soft gear.
     value = tooth_width_distribution_factor(
         1.0,
         63.177,
@@ -250,6 +252,16 @@ def test_kh_beta_symmetric_grade_seven_matches_example() -> None:
     )
 
     assert value == pytest.approx(1.3145, abs=1e-3)
+
+
+def test_kh_beta_follows_table_10_4_formula_independent_of_example() -> None:
+    symmetric = tooth_width_distribution_factor(1.2, 80.0, 7, support="symmetric")
+    non_symmetric = tooth_width_distribution_factor(0.8, 60.0, 7, support="non_symmetric")
+
+    # 1.12 + 0.18*phi_d**2 + 0.23e-3*b
+    assert symmetric == pytest.approx(1.3976)
+    # 1.12 + 0.18*(1+0.6*phi_d**2)*phi_d**2 + 0.23e-3*b
+    assert non_symmetric == pytest.approx(1.2932368)
 
 
 def test_kh_beta_support_arrangement_increases_load_concentration() -> None:
