@@ -240,28 +240,28 @@ def test_kalpha_rejects_grade_outside_table() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_kh_beta_symmetric_grade_seven_matches_example() -> None:
-    # Regression check only: the value below is also what table 10-4's
-    # symmetric formula gives for phi_d=1, b=63.177, grade 7, soft gear.
+def test_kh_beta_non_symmetric_grade_seven_matches_example() -> None:
+    # Regression: table 10-4 non-symmetric column, phi_d=1, b=63.177,
+    # grade 7, soft gear; width interpolation gives the textbook 1.320.
     value = tooth_width_distribution_factor(
         1.0,
         63.177,
         precision_grade=7,
         hardened=False,
-        support="symmetric",
+        support="non_symmetric",
     )
 
-    assert value == pytest.approx(1.3145, abs=1e-3)
+    assert value == pytest.approx(1.320, abs=1e-3)
 
 
-def test_kh_beta_follows_table_10_4_formula_independent_of_example() -> None:
+def test_kh_beta_follows_table_10_4_lookup_independent_of_example() -> None:
     symmetric = tooth_width_distribution_factor(1.2, 80.0, 7, support="symmetric")
     non_symmetric = tooth_width_distribution_factor(0.8, 60.0, 7, support="non_symmetric")
 
-    # 1.12 + 0.18*phi_d**2 + 0.23e-3*b
-    assert symmetric == pytest.approx(1.3976)
-    # 1.12 + 0.18*(1+0.6*phi_d**2)*phi_d**2 + 0.23e-3*b
-    assert non_symmetric == pytest.approx(1.2932368)
+    # Exact node read from table 10-4 symmetric grade 7.
+    assert symmetric == pytest.approx(1.299)
+    # Width interpolation (b=60 between 40 and 80) in the non-symmetric column.
+    assert non_symmetric == pytest.approx(1.2055)
 
 
 def test_kh_beta_support_arrangement_increases_load_concentration() -> None:
@@ -276,13 +276,17 @@ def test_kh_beta_accepts_chinese_support_names_and_width_effect() -> None:
     narrow = tooth_width_distribution_factor(1.0, 40.0, 7, support="非对称布置")
     wide = tooth_width_distribution_factor(1.0, 90.0, 7, support="非对称布置")
 
+    assert narrow == pytest.approx(1.315)
+    assert wide == pytest.approx(1.3265)
     assert wide > narrow
 
 
-def test_kh_beta_hardened_low_and_high_branches() -> None:
+def test_kh_beta_hardened_lookup_with_clamping() -> None:
     low = tooth_width_distribution_factor(0.5, 30.0, 5, hardened=True, support="symmetric")
     high = tooth_width_distribution_factor(1.4, 150.0, 5, hardened=True, support="cantilever")
 
+    assert low == pytest.approx(1.122)
+    assert high == pytest.approx(5.761)
     assert low >= 1.0
     assert high > low
 

@@ -369,24 +369,78 @@ def tooth_load_distribution_factor(
 # Face load distribution factor Kbeta (table 10-4)
 # ---------------------------------------------------------------------------
 
-#: ``(constant, phi_d coefficient, 1e-3*b coefficient)`` for through-hardened
-#: (调质) gears, table 10-4.  The arrangement term is multiplied by the
-#: coefficient: symmetric uses ``phi_d**2``, non-symmetric adds 0.6 times that
-#: inside the bracket, and cantilever adds 6.7 times that inside the bracket.
-_SOFT_KH_BETA_COEFFICIENTS: dict[int, tuple[float, float, float]] = {
-    6: (1.11, 0.18, 0.15),
-    7: (1.12, 0.18, 0.23),
-    8: (1.15, 0.18, 0.31),
-}
+#: Face-width coefficient nodes phi_d = b/d1 (table 10-4 row blocks).
+KH_BETA_PHI_D_NODES: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8, 1.0, 1.2)
 
-#: Hardened gears have two coefficient sets; the first applies while the
-#: resulting ``KHbeta`` is at most 1.34, the second above that limit.
-_HARD_KH_BETA_COEFFICIENTS: dict[int, tuple[tuple[float, float, float], ...]] = {
-    5: ((1.05, 0.26, 0.10), (0.99, 0.31, 0.12)),
-    6: ((1.05, 0.26, 0.16), (1.00, 0.31, 0.19)),
-}
+#: Face-width nodes in mm (table 10-4 columns inside each phi_d block).
+KH_BETA_WIDTH_NODES: tuple[float, ...] = (40.0, 80.0, 120.0, 160.0, 200.0)
 
-KH_BETA_LIMIT = 1.34
+#: Specification of each row's 15 values in order:
+#: ``(hardened, support, precision_grade)``.  Soft-face gears carry grades
+#: 6/7/8; hardened gears carry grades 5/6.
+KH_BETA_COLUMNS: tuple[tuple[bool, str, int], ...] = (
+    (False, "symmetric", 6),
+    (False, "symmetric", 7),
+    (False, "symmetric", 8),
+    (False, "non_symmetric", 6),
+    (False, "non_symmetric", 7),
+    (False, "non_symmetric", 8),
+    (False, "cantilever", 6),
+    (False, "cantilever", 7),
+    (False, "cantilever", 8),
+    (True, "symmetric", 5),
+    (True, "symmetric", 6),
+    (True, "non_symmetric", 5),
+    (True, "non_symmetric", 6),
+    (True, "cantilever", 5),
+    (True, "cantilever", 6),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class KHBetaRow:
+    """One (phi_d, face width) block of table 10-4 with its 15 column values."""
+
+    phi_d: float
+    face_width_mm: float
+    values: tuple[float, ...]
+
+
+#: Complete table 10-4 (contact face-load factor KHbeta): 30 blocks x 15 values.
+#: The textbook gives KHbeta only as this lookup table, not as an empirical
+#: formula, so this is the authoritative source; no empirical formula is used.
+KH_BETA_TABLE: tuple[KHBetaRow, ...] = (
+    KHBetaRow(0.2, 40.0, (1.052, 1.066, 1.109, 1.053, 1.066, 1.109, 1.054, 1.067, 1.111, 1.064, 1.067, 1.065, 1.067, 1.070, 1.070)),
+    KHBetaRow(0.2, 80.0, (1.058, 1.075, 1.121, 1.059, 1.075, 1.121, 1.060, 1.077, 1.123, 1.068, 1.073, 1.069, 1.073, 1.071, 1.076)),
+    KHBetaRow(0.2, 120.0, (1.064, 1.084, 1.134, 1.065, 1.084, 1.134, 1.066, 1.086, 1.135, 1.072, 1.079, 1.073, 1.080, 1.075, 1.082)),
+    KHBetaRow(0.2, 160.0, (1.070, 1.093, 1.146, 1.071, 1.093, 1.146, 1.072, 1.095, 1.148, 1.076, 1.086, 1.077, 1.086, 1.079, 1.089)),
+    KHBetaRow(0.2, 200.0, (1.076, 1.102, 1.158, 1.077, 1.103, 1.159, 1.078, 1.104, 1.160, 1.080, 1.092, 1.081, 1.093, 1.083, 1.095)),
+    KHBetaRow(0.4, 40.0, (1.072, 1.085, 1.128, 1.074, 1.087, 1.130, 1.099, 1.112, 1.155, 1.096, 1.098, 1.100, 1.102, 1.140, 1.143)),
+    KHBetaRow(0.4, 80.0, (1.078, 1.094, 1.140, 1.080, 1.096, 1.143, 1.105, 1.121, 1.168, 1.100, 1.104, 1.104, 1.104, 1.144, 1.149)),
+    KHBetaRow(0.4, 120.0, (1.084, 1.103, 1.153, 1.086, 1.106, 1.155, 1.111, 1.131, 1.180, 1.104, 1.111, 1.108, 1.115, 1.148, 1.155)),
+    KHBetaRow(0.4, 160.0, (1.090, 1.112, 1.165, 1.092, 1.115, 1.168, 1.117, 1.140, 1.193, 1.108, 1.117, 1.112, 1.121, 1.152, 1.162)),
+    KHBetaRow(0.4, 200.0, (1.096, 1.122, 1.178, 1.098, 1.124, 1.180, 1.123, 1.149, 1.205, 1.112, 1.124, 1.116, 1.128, 1.156, 1.168)),
+    KHBetaRow(0.6, 40.0, (1.104, 1.117, 1.160, 1.116, 1.129, 1.172, 1.243, 1.256, 1.299, 1.148, 1.150, 1.168, 1.170, 1.376, 1.388)),
+    KHBetaRow(0.6, 80.0, (1.110, 1.126, 1.172, 1.122, 1.138, 1.185, 1.249, 1.265, 1.311, 1.152, 1.156, 1.172, 1.177, 1.380, 1.396)),
+    KHBetaRow(0.6, 120.0, (1.116, 1.135, 1.185, 1.128, 1.148, 1.197, 1.254, 1.274, 1.324, 1.156, 1.163, 1.176, 1.183, 1.385, 1.404)),
+    KHBetaRow(0.6, 160.0, (1.122, 1.144, 1.197, 1.134, 1.157, 1.210, 1.261, 1.283, 1.336, 1.160, 1.169, 1.180, 1.189, 1.390, 1.411)),
+    KHBetaRow(0.6, 200.0, (1.128, 1.154, 1.210, 1.140, 1.166, 1.222, 1.267, 1.293, 1.349, 1.164, 1.176, 1.196, 1.196, 1.395, 1.419)),
+    KHBetaRow(0.8, 40.0, (1.148, 1.162, 1.205, 1.188, 1.201, 1.244, 1.587, 1.601, 1.644, 1.220, 1.223, 1.284, 1.287, 2.044, 2.057)),
+    KHBetaRow(0.8, 80.0, (1.154, 1.171, 1.217, 1.194, 1.210, 1.257, 1.593, 1.610, 1.656, 1.224, 1.229, 1.288, 1.293, 2.049, 2.064)),
+    KHBetaRow(0.8, 120.0, (1.160, 1.180, 1.230, 1.199, 1.219, 1.269, 1.599, 1.619, 1.669, 1.228, 1.236, 1.292, 1.299, 2.054, 2.072)),
+    KHBetaRow(0.8, 160.0, (1.166, 1.189, 1.242, 1.206, 1.229, 1.281, 1.605, 1.628, 1.681, 1.232, 1.242, 1.296, 1.306, 2.058, 2.080)),
+    KHBetaRow(0.8, 200.0, (1.172, 1.198, 1.254, 1.212, 1.238, 1.294, 1.611, 1.637, 1.639, 1.236, 1.248, 1.300, 1.312, 2.063, 2.087)),
+    KHBetaRow(1.0, 40.0, (1.206, 1.219, 1.262, 1.302, 1.315, 1.358, 2.278, 2.291, 2.334, 1.314, 1.316, 1.491, 1.504, 3.382, 3.395)),
+    KHBetaRow(1.0, 80.0, (1.212, 1.228, 1.275, 1.308, 1.324, 1.371, 2.284, 2.300, 2.347, 1.318, 1.323, 1.469, 1.511, 3.387, 3.402)),
+    KHBetaRow(1.0, 120.0, (1.218, 1.238, 1.287, 1.314, 1.334, 1.383, 2.290, 2.310, 2.359, 1.322, 1.329, 1.500, 1.519, 3.391, 3.410)),
+    KHBetaRow(1.0, 160.0, (1.224, 1.247, 1.300, 1.320, 1.343, 1.396, 2.296, 2.319, 2.372, 1.326, 1.336, 1.505, 1.526, 3.396, 3.417)),
+    KHBetaRow(1.0, 200.0, (1.230, 1.256, 1.312, 1.326, 1.352, 1.408, 2.302, 2.328, 2.384, 1.330, 1.348, 1.510, 1.534, 3.401, 3.425)),
+    KHBetaRow(1.2, 40.0, (1.276, 1.290, 1.333, 1.475, 1.489, 1.532, 3.499, 3.512, 3.556, 1.441, 1.454, 1.827, 1.840, 5.748, 5.761)),
+    KHBetaRow(1.2, 80.0, (1.282, 1.299, 1.345, 1.481, 1.498, 1.544, 3.505, 3.522, 3.568, 1.446, 1.462, 1.832, 1.847, 5.753, 5.768)),
+    KHBetaRow(1.2, 120.0, (1.288, 1.308, 1.358, 1.487, 1.507, 1.557, 3.511, 3.531, 3.578, 1.451, 1.469, 1.836, 1.855, 5.758, 5.776)),
+    KHBetaRow(1.2, 160.0, (1.294, 1.317, 1.370, 1.493, 1.516, 1.569, 3.517, 3.540, 3.593, 1.456, 1.477, 1.841, 1.862, 5.762, 5.784)),
+    KHBetaRow(1.2, 200.0, (1.300, 1.326, 1.382, 1.500, 1.525, 1.581, 3.523, 3.549, 3.605, 1.460, 1.484, 1.870, 1.870, 5.767, 5.791)),
+)
 
 _SUPPORT_ALIASES: dict[str, str] = {
     "symmetric": "symmetric",
@@ -407,15 +461,36 @@ _SUPPORT_ALIASES: dict[str, str] = {
 }
 
 
-def _support_term(phi_d: float, support: str) -> float:
-    """Return the ``phi_d``-dependent bracket of table 10-4."""
-    if support == "symmetric":
-        return phi_d * phi_d
-    if support == "non_symmetric":
-        return (1.0 + 0.6 * phi_d * phi_d) * phi_d * phi_d
-    if support == "cantilever":
-        return (1.0 + 6.7 * phi_d * phi_d) * phi_d * phi_d
-    raise ValidationError("support", f"unknown support arrangement {support!r}")
+def _kh_beta_column_index(hardened: bool, support: str, grade: int) -> int:
+    """Return the table-10-4 column index for a surface/support/grade combo."""
+    target = (hardened, support, grade)
+    for index, column in enumerate(KH_BETA_COLUMNS):
+        if column == target:
+            return index
+    raise ValidationError(
+        "precision_grade",
+        f"unsupported combination hardened={hardened}, support={support!r}, "
+        f"grade={grade}; soft grades are 6/7/8 and hardened grades are 5/6",
+    )
+
+
+def _kh_beta_lookup(
+    phi_d: float,
+    face_width_mm: float,
+    column_index: int,
+) -> float:
+    """Bilinear interpolation of one table-10-4 column (width then phi_d)."""
+    # Reshape the flat 30 blocks into a 6 (phi_d) x 5 (width) grid for column.
+    column_values = [row.values[column_index] for row in KH_BETA_TABLE]
+    at_phi_node: list[float] = []
+    for phi_index in range(len(KH_BETA_PHI_D_NODES)):
+        width_values = column_values[
+            phi_index * len(KH_BETA_WIDTH_NODES):(phi_index + 1) * len(KH_BETA_WIDTH_NODES)
+        ]
+        width_points = tuple(zip(KH_BETA_WIDTH_NODES, width_values, strict=True))
+        at_phi_node.append(interpolate(face_width_mm, width_points, clamp=True))
+    phi_points = tuple(zip(KH_BETA_PHI_D_NODES, at_phi_node, strict=True))
+    return interpolate(phi_d, phi_points, clamp=True)
 
 
 def tooth_width_distribution_factor(
@@ -430,6 +505,8 @@ def tooth_width_distribution_factor(
 
     ``phi_d`` is ``b / d1``, ``face_width_mm`` is the smaller face width, and
     ``support`` is one of ``symmetric``, ``non_symmetric`` or ``cantilever``.
+    The value is read from the lookup table with bilinear interpolation; the
+    textbook provides no empirical formula, so none is used.
     """
     phi_d_value = positive("phi_d", phi_d)
     width = positive("face_width_mm", face_width_mm)
@@ -441,21 +518,9 @@ def tooth_width_distribution_factor(
             "support",
             f"unknown support arrangement {support!r}; expected one of {allowed}",
         )
-    arrangement = _support_term(phi_d_value, support_key)
-
-    if hardened:
-        grade = integer("precision_grade", precision_grade, minimum=5, maximum=6)
-        low, high = _HARD_KH_BETA_COEFFICIENTS[grade]
-        low_value = low[0] + low[1] * arrangement + low[2] * 1e-3 * width
-        if low_value <= KH_BETA_LIMIT:
-            return max(low_value, 1.0)
-        high_value = high[0] + high[1] * arrangement + high[2] * 1e-3 * width
-        return max(high_value, 1.0)
-
-    grade = integer("precision_grade", precision_grade, minimum=6, maximum=8)
-    constant, arrangement_coefficient, width_coefficient = _SOFT_KH_BETA_COEFFICIENTS[grade]
-    value = constant + arrangement_coefficient * arrangement
-    value += width_coefficient * 1e-3 * width
+    grade = integer("precision_grade", precision_grade, minimum=5, maximum=8)
+    column_index = _kh_beta_column_index(bool(hardened), support_key, grade)
+    value = _kh_beta_lookup(phi_d_value, width, column_index)
     return max(value, 1.0)
 
 
