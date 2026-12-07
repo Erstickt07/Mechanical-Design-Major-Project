@@ -1,0 +1,13 @@
+# Core runtime (task 5)
+PySide6
+numpy
+matplotlib
+scipy
+
+# Dev / test / packaging
+pytest
+pyinstaller
+
+# Optional: document parsing (docx/pdf)
+pymupdf
+python-docx
