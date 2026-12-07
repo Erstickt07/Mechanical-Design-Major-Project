@@ -5,6 +5,11 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
 
+[tool.ruff.lint.per-file-ignores]
+# Large hand-entered lookup tables: one record per line keeps them aligned
+# with the textbook tables for verification.
+"src/data/tables.py" = ["E501"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 qt_api = "pyside6"
