@@ -24,6 +24,10 @@ pip install -r requirements.txt
 python -m src.main
 ```
 
+窗口显示设计题齿轮副的啮合图。*Play* 开始动画，*Pause* 停在当前位置，*Reset*
+让小齿轮回到绘图位置，*Speed* 选择相对真实时间的播放速度。1× 速度下小齿轮
+每 4 s 逆时针转一圈，大齿轮按齿数比 `z₁ / z₂` 顺时针转动。
+
 ## 测试
 
 ```powershell
