@@ -22,3 +22,18 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+
+# LaTeX summary (issue #23): sources stay local, only the PDF is committed
+docs/summary/*.tex
+docs/summary/*.aux
+docs/summary/*.fls
+docs/summary/*.fdb_latexmk
+docs/summary/*.out
+docs/summary/*.toc
+docs/summary/*.xdv
+docs/summary/*.bib
+docs/summary/sections/
+docs/summary/figures/
+docs/summary/scripts/
+docs/summary/build/
+docs/summary/README.md
