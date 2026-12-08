@@ -21,7 +21,14 @@ pip install -r requirements.txt
 ## 运行
 
 ```powershell
-python src/main.py
+python -m src.main
+```
+
+## 测试
+
+```powershell
+pytest
+ruff check .
 ```
 
 ## 文档

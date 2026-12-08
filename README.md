@@ -21,7 +21,14 @@ pip install -r requirements.txt
 ## Run
 
 ```powershell
-python src/main.py
+python -m src.main
+```
+
+## Test
+
+```powershell
+pytest
+ruff check .
 ```
 
 ## Docs
