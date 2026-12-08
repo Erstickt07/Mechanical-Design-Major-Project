@@ -701,25 +701,32 @@ def tooth_height_mm(
     return (2.0 * addendum + clearance) * module
 
 
+#: Figure 10-13 / GB/T 3480.1 §7.5: the lowest plotted curve is b/h = 3.
+MIN_B_OVER_H_FOR_KF_BETA = 3.0
+
+
 def bending_tooth_width_distribution_factor(
     kh_beta: float,
     face_width_mm: float,
     tooth_height_mm: float,
 ) -> float:
-    """Return ``KFbeta`` from figure 10-13.
+    """Return ``KFbeta`` from figure 10-13 (appendix A.5).
 
-    The standard approximation is ``KFbeta = KHbeta ** N`` with
-    ``N = (b/h)**2 / (1 + b/h + (b/h)**2)``.  It reproduces the example value
-    (``KHbeta=1.320``, ``b/h=10.667`` gives about 1.286 against the textbook's
-    read-off 1.276) and has the correct limits: ``KFbeta -> 1`` for a narrow
-    gear and ``KFbeta -> KHbeta`` for a very wide one.
+    ``KFbeta = KHbeta ** N`` with
+    ``N = (b/h)^2 / (1 + b/h + (b/h)^2)``.  Below ``b/h = 3`` the lowest
+    plotted curve is used (ratio clamped to 3); as ``b/h -> infinity`` the
+    exponent tends to 1 and ``KFbeta -> KHbeta``.
+
+    ``face_width_mm`` must be the smaller of the two face widths (a single
+    helix width for double-helical gears); ``tooth_height_mm`` is the full
+    tooth height, ``2.25 m`` for a standard full-depth tooth.
     """
     kh_value = finite_number("kh_beta", kh_beta)
     if kh_value < 1.0:
         raise ValidationError("kh_beta", "must be at least 1.0")
     width = positive("face_width_mm", face_width_mm)
     height = positive("tooth_height_mm", tooth_height_mm)
-    ratio = width / height
+    ratio = max(width / height, MIN_B_OVER_H_FOR_KF_BETA)
     exponent = ratio * ratio / (1.0 + ratio + ratio * ratio)
     return kh_value**exponent
 
@@ -730,77 +737,188 @@ def bending_tooth_width_distribution_factor(
 
 
 @dataclass(frozen=True, slots=True)
+class LifeCurveAnchors:
+    """Three-segment log-log life curve: (N0, Kmax), (NC, 1), (1e10, 0.85)."""
+
+    n0: float
+    k_max: float
+    n_c: float
+    k_1e10: float = 0.85
+
+
+#: Source: figures 10-18/10-19 and appendix A.6.  ``lower`` is the hatched
+#: region's lower envelope, ``upper`` is 1.0, ``mid`` is their geometric mean.
+BENDING_LIFE_CURVES: dict[str, LifeCurveAnchors] = {
+    "1": LifeCurveAnchors(1.0e3, 2.5, 3.0e6),
+    "2": LifeCurveAnchors(1.0e4, 2.5, 3.0e6),
+    "3": LifeCurveAnchors(1.0e3, 1.6, 3.0e6),
+    "4": LifeCurveAnchors(1.0e3, 1.1, 3.0e6),
+}
+CONTACT_LIFE_CURVES: dict[str, LifeCurveAnchors] = {
+    "1": LifeCurveAnchors(6.0e5, 1.6, 1.6e8),
+    "2": LifeCurveAnchors(1.0e5, 1.6, 5.0e7),
+    "3": LifeCurveAnchors(1.0e5, 1.3, 2.0e6),
+    "4": LifeCurveAnchors(1.0e5, 1.1, 2.0e6),
+}
+MAX_LIFE_CYCLES = 1.0e10
+VALID_LIFE_MODES = ("lower", "mid", "upper")
+
+
+def life_factor(
+    cycles: float,
+    anchors: LifeCurveAnchors,
+    *,
+    mode: str = "lower",
+) -> float:
+    """Return ``KN`` on a figure-10-18/10-19 three-segment curve (appendix A.6)."""
+    count = positive("cycles", cycles)
+    if mode not in VALID_LIFE_MODES:
+        raise ValidationError("mode", f"expected one of {', '.join(VALID_LIFE_MODES)}")
+    if count <= anchors.n0:
+        return anchors.k_max
+    if count <= anchors.n_c:
+        exponent = log(anchors.n_c / count) / log(anchors.n_c / anchors.n0)
+        return anchors.k_max**exponent
+
+    effective = min(count, MAX_LIFE_CYCLES)
+    exponent = log(effective / anchors.n_c) / log(MAX_LIFE_CYCLES / anchors.n_c)
+    lower = anchors.k_1e10**exponent
+    if mode == "lower":
+        return lower
+    if mode == "upper":
+        return 1.0
+    return (lower * 1.0) ** 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class FatigueLimitLine:
+    """One quality line ``sigma = slope * hardness + intercept`` from figs 10-20/21."""
+
+    slope: float
+    intercept: float
+    cap: float | None = None
+
+    def value(self, hardness: float) -> float:
+        """Return the limit in MPa at ``hardness`` (cap applied when present)."""
+        result = self.slope * hardness + self.intercept
+        return min(result, self.cap) if self.cap is not None else result
+
+
+@dataclass(frozen=True, slots=True)
+class FatigueLimitMaterial:
+    """All quality lines and life curves for one material category."""
+
+    unit: str
+    hardness_min: float
+    hardness_max: float
+    bending: dict[str, FatigueLimitLine]
+    contact: dict[str, FatigueLimitLine]
+    bending_curve: str
+    contact_curve: str
+
+
+def _line(pair: tuple[float, float], cap: float | None = None) -> FatigueLimitLine:
+    return FatigueLimitLine(pair[0], pair[1], cap)
+
+
+#: Source: figures 10-20/10-21 and appendix A.7; sigma_Flim includes Y_ST = 2.
+FATIGUE_LIMIT_DATABASE: dict[str, FatigueLimitMaterial] = {
+    "GGG_nodular_iron": FatigueLimitMaterial("HBW", 175, 300,
+        {"ML": _line((0.700, 238)), "MQ": _line((0.700, 238)), "ME": _line((0.760, 268))},
+        {"ML": _line((1.434, 211)), "MQ": _line((1.434, 211)), "ME": _line((1.500, 250))},
+        "1", "1"),
+    "GTS_malleable_iron": FatigueLimitMaterial("HBW", 135, 250,
+        {"ML": _line((0.690, 154)), "MQ": _line((0.690, 154)), "ME": _line((0.806, 256))},
+        {"ML": _line((1.371, 143)), "MQ": _line((1.371, 143)), "ME": _line((1.333, 267))},
+        "1", "2"),
+    "GG_grey_iron": FatigueLimitMaterial("HBW", 150, 240,
+        {"ML": _line((0.512, 16)), "MQ": _line((0.512, 16)), "ME": _line((0.400, 106))},
+        {"ML": _line((1.033, 132)), "MQ": _line((1.033, 132)), "ME": _line((1.465, 122))},
+        "3", "3"),
+    "St_normalized_wrought": FatigueLimitMaterial("HBW", 110, 210,
+        {"ML": _line((0.910, 138)), "MQ": _line((0.910, 138)), "ME": _line((0.772, 294))},
+        {"ML": _line((1.000, 190)), "MQ": _line((1.000, 190)), "ME": _line((1.520, 250))},
+        "3", "2"),
+    "St_normalized_cast": FatigueLimitMaterial("HBW", 140, 210,
+        {"ML": _line((0.626, 124)), "MQ": _line((0.626, 124)), "ME": _line((0.508, 274))},
+        {"ML": _line((0.986, 131)), "MQ": _line((0.986, 131)), "ME": _line((1.143, 237))},
+        "3", "2"),
+    "V_alloy_steel": FatigueLimitMaterial("HBW", 200, 360,
+        {"ML": _line((0.846, 208)), "MQ": _line((0.850, 374)), "ME": _line((0.716, 462)), "MX": _line((0.716, 462))},
+        {"ML": _line((1.313, 188)), "MQ": _line((1.313, 373)), "ME": _line((1.313, 440)), "MX": _line((2.213, 260))},
+        "1", "2"),
+    "V_carbon_steel": FatigueLimitMaterial("HBW", 115, 250,
+        {"ML": _line((0.500, 216)), "MQ": _line((0.480, 326)), "ME": _line((0.566, 404))},
+        {"ML": _line((0.963, 283)), "MQ": _line((0.925, 360)), "ME": _line((0.838, 432))},
+        "1", "2"),
+    "V_alloy_cast": FatigueLimitMaterial("HBW", 200, 360,
+        {"ML": _line((0.728, 322)), "MQ": _line((0.728, 322)), "ME": _line((0.712, 372))},
+        {"ML": _line((1.276, 298)), "MQ": _line((1.276, 298)), "ME": _line((1.350, 356))},
+        "1", "2"),
+    "V_carbon_cast": FatigueLimitMaterial("HBW", 130, 215,
+        {"ML": _line((0.448, 234)), "MQ": _line((0.448, 234)), "ME": _line((0.572, 334))},
+        {"ML": _line((0.831, 300)), "MQ": _line((0.831, 300)), "ME": _line((0.951, 345))},
+        "1", "2"),
+    "Eh_case_hardened_core25_Jlow": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 850)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "Eh_case_hardened_core25_Jhigh": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 922)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "Eh_case_hardened_core30": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 1000)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "IF_induction_flame": FatigueLimitMaterial("HV1", 485, 660,
+        {"ML": _line((0.610, 152)), "MQ": _line((0.276, 580), 738.0), "ME": _line((0.542, 474))},
+        {"ML": _line((0.652, 609), 1000.0), "MQ": _line((0.739, 742), 1185.0), "ME": _line((0.696, 923), 1340.0)},
+        "2", "2"),
+    "NT_nitriding_steel": FatigueLimitMaterial("HV1", 650, 900,
+        {"ML": _line((0.0, 540)), "MQ": _line((0.0, 840)), "ME": _line((0.0, 936))},
+        {"ML": _line((0.0, 1125)), "MQ": _line((0.0, 1250)), "ME": _line((0.0, 1450))},
+        "3", "3"),
+    "NV_nitrided_quenched": FatigueLimitMaterial("HV1", 450, 650,
+        {"ML": _line((0.0, 516)), "MQ": _line((0.0, 726)), "ME": _line((0.0, 864))},
+        {"ML": _line((0.0, 788)), "MQ": _line((0.0, 998)), "ME": _line((0.0, 1217))},
+        "3", "3"),
+    "NV_nitrocarburized": FatigueLimitMaterial("HV1", 300, 650,
+        {"ML": _line((0.0, 450)), "MQ": _line((1.067, 240), 720.0), "ME": _line((1.067, 240), 720.0)},
+        {"ML": _line((0.0, 650)), "MQ": _line((1.167, 425), 955.0), "ME": _line((1.167, 425), 955.0)},
+        "4", "4"),
+}
+MATERIAL_KEY_ALIASES: dict[str, str] = {
+    "40CR": "V_alloy_steel",
+    "45": "V_carbon_steel",
+}
+VALID_QUALITY_GRADES = ("ML", "MQ", "ME", "MX", "MQ_ML_MID")
+
+
+@dataclass(frozen=True, slots=True)
 class MaterialStrengthData:
-    """Reference fatigue limits and life-factor curves for one material."""
+    """A material row with its hardness and life-curve assignments."""
 
     name: str
     heat_treatment: str
     hardness_hbs: float
-    contact_fatigue_limit_mpa: float
-    bending_fatigue_limit_mpa: float
-    contact_life_points: tuple[tuple[float, float], ...]
-    bending_life_points: tuple[tuple[float, float], ...]
+    material_key: str
+    bending_curve: str
+    contact_curve: str
 
-    def contact_life_factor(self, cycles: float) -> float:
-        """``KHN`` at ``cycles`` stress cycles (logarithmic interpolation)."""
-        return log_interpolate(cycles, self.contact_life_points)
+    def contact_life_factor(self, cycles: float, *, mode: str = "lower") -> float:
+        """``KHN`` at ``cycles`` stress cycles."""
+        return life_factor(cycles, CONTACT_LIFE_CURVES[self.contact_curve], mode=mode)
 
-    def bending_life_factor(self, cycles: float) -> float:
-        """``KFN`` at ``cycles`` stress cycles (logarithmic interpolation)."""
-        return log_interpolate(cycles, self.bending_life_points)
+    def bending_life_factor(self, cycles: float, *, mode: str = "lower") -> float:
+        """``KFN`` at ``cycles`` stress cycles."""
+        return life_factor(cycles, BENDING_LIFE_CURVES[self.bending_curve], mode=mode)
 
 
-#: Source: ``docs/reference/05`` and figures 10-20/10-21; full curve data is
-#: still pending in appendix A.7.  Table 10-1 (appendix A.1) supplies only
-#: material properties, not fatigue limits.
-#:
-#: Fatigue limits are the MQ-grade values from figure 10-20/10-21 for the
-#: two through-hardened steels used by the assignment.  Example 10-1 quotes
-#: the same numbers, but the figures--not the example--are their source.
-#:
-#: Life-factor anchors are digitised from figures 10-18/10-19 (material
-#: category 1, MQ).  The example's cycle counts fall on the same curves, so
-#: they are useful exact regression checks; they are not used to derive the
-#: other points or any table entry.
+#: Assignment materials; fatigue limits are computed from FATIGUE_LIMIT_DATABASE.
 MATERIAL_STRENGTH_TABLE: tuple[MaterialStrengthData, ...] = (
-    MaterialStrengthData(
-        name="40Cr",
-        heat_treatment="调质",
-        hardness_hbs=280.0,
-        contact_fatigue_limit_mpa=600.0,
-        bending_fatigue_limit_mpa=500.0,
-        contact_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.90),
-            (3.492e9, 0.88),
-            (1.0e10, 0.85),
-        ),
-        bending_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.89),
-            (3.492e9, 0.85),
-            (1.0e10, 0.82),
-        ),
-    ),
-    MaterialStrengthData(
-        name="45",
-        heat_treatment="调质",
-        hardness_hbs=240.0,
-        contact_fatigue_limit_mpa=550.0,
-        bending_fatigue_limit_mpa=320.0,
-        contact_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.91),
-            (3.492e9, 0.87),
-            (1.0e10, 0.84),
-        ),
-        bending_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.88),
-            (3.492e9, 0.84),
-            (1.0e10, 0.81),
-        ),
-    ),
+    MaterialStrengthData("40Cr", "调质", 280.0, "V_alloy_steel", "1", "2"),
+    MaterialStrengthData("45", "调质", 240.0, "V_carbon_steel", "1", "2"),
 )
 
 _HARDNESS_TOLERANCE_HBS = 1.0
@@ -814,12 +932,7 @@ def material_strength_data(
     material: GearMaterial | str,
     hardness_hbs: float | None = None,
 ) -> MaterialStrengthData:
-    """Look up the fatigue data for 40Cr (280 HBS) or 45 steel (240 HBS).
-
-    ``material`` may be a :class:`GearMaterial` or a material name.  When a
-    name is supplied, ``hardness_hbs`` selects the row; when a
-    :class:`GearMaterial` is supplied, its own hardness is used.
-    """
+    """Return the fatigue-data row for a named material or database key."""
     if isinstance(material, GearMaterial):
         name = material.name
         target_hardness = material.hardness_hbs if hardness_hbs is None else hardness_hbs
@@ -831,53 +944,102 @@ def material_strength_data(
     candidates = [
         row for row in MATERIAL_STRENGTH_TABLE if _normalized_material_name(row.name) == normalized
     ]
-    if not candidates:
-        available = ", ".join(row.name for row in MATERIAL_STRENGTH_TABLE)
+    if candidates:
+        if target_hardness is None:
+            if len(candidates) == 1:
+                return candidates[0]
+            raise ValidationError("hardness_hbs", "is required to select a material row")
+        hardness_value = positive("hardness_hbs", target_hardness)
+        for row in candidates:
+            if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
+                return row
+        expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
+        raise ValidationError(
+            "hardness_hbs",
+            f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
+        )
+
+    key = MATERIAL_KEY_ALIASES.get(normalized, normalized)
+    if key not in FATIGUE_LIMIT_DATABASE:
         raise ValidationError(
             "material",
-            f"no fatigue data for {name!r}; available materials: {available}",
+            f"no fatigue data for {name!r}; known materials: "
+            + ", ".join(sorted(MATERIAL_KEY_ALIASES)),
         )
     if target_hardness is None:
-        if len(candidates) == 1:
-            return candidates[0]
-        raise ValidationError("hardness_hbs", "is required to select a material row")
-
+        raise ValidationError("hardness_hbs", "is required for this material")
     hardness_value = positive("hardness_hbs", target_hardness)
-    for row in candidates:
-        if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
-            return row
-    expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
-    raise ValidationError(
-        "hardness_hbs",
-        f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
+    category = FATIGUE_LIMIT_DATABASE[key]
+    return MaterialStrengthData(
+        name=key,
+        heat_treatment="见 FATIGUE_LIMIT_DATABASE",
+        hardness_hbs=hardness_value,
+        material_key=key,
+        bending_curve=category.bending_curve,
+        contact_curve=category.contact_curve,
     )
+
+
+def _resolved_limit(
+    material: GearMaterial | str,
+    hardness_hbs: float | None,
+    quality: str,
+    *,
+    contact: bool,
+) -> float:
+    if quality not in VALID_QUALITY_GRADES:
+        raise ValidationError("quality", f"expected one of {', '.join(VALID_QUALITY_GRADES)}")
+    row = material_strength_data(material, hardness_hbs)
+    category = FATIGUE_LIMIT_DATABASE[row.material_key]
+    lines = category.contact if contact else category.bending
+    if quality == "MQ_ML_MID":
+        return (lines["ML"].value(row.hardness_hbs) + lines["MQ"].value(row.hardness_hbs)) / 2.0
+    if quality not in lines:
+        raise ValidationError("quality", f"{row.material_key} has no {quality} line")
+    return lines[quality].value(row.hardness_hbs)
 
 
 def fatigue_limits(
     material: GearMaterial | str,
     hardness_hbs: float | None = None,
+    *,
+    quality: str = "MQ_ML_MID",
+    reversed_bending: bool = False,
 ) -> tuple[float, float]:
-    """Return ``(sigma_Hlim, sigma_Flim)`` in MPa for the requested material."""
-    row = material_strength_data(material, hardness_hbs)
-    return row.contact_fatigue_limit_mpa, row.bending_fatigue_limit_mpa
+    """Return ``(sigma_Hlim, sigma_Flim)`` in MPa (appendix A.7).
+
+    Defaults follow the textbook: read halfway between MQ and ML.  Hardness
+    outside the recommended range is extrapolated linearly (appendix A.7).
+    For reversed bending, ``sigma_Flim`` is reduced to 70% of the pulsating
+    value.
+    """
+    contact_limit = _resolved_limit(material, hardness_hbs, quality, contact=True)
+    bending_limit = _resolved_limit(material, hardness_hbs, quality, contact=False)
+    if reversed_bending:
+        bending_limit *= 0.70
+    return contact_limit, bending_limit
 
 
 def contact_life_factor(
     material: GearMaterial | str,
     cycles: float,
     hardness_hbs: float | None = None,
+    *,
+    mode: str = "lower",
 ) -> float:
-    """Return ``KHN`` for ``material`` at ``cycles``."""
-    return material_strength_data(material, hardness_hbs).contact_life_factor(cycles)
+    """Return ``KHN`` for ``material`` at ``cycles`` (appendix A.6)."""
+    return material_strength_data(material, hardness_hbs).contact_life_factor(cycles, mode=mode)
 
 
 def bending_life_factor(
     material: GearMaterial | str,
     cycles: float,
     hardness_hbs: float | None = None,
+    *,
+    mode: str = "lower",
 ) -> float:
-    """Return ``KFN`` for ``material`` at ``cycles``."""
-    return material_strength_data(material, hardness_hbs).bending_life_factor(cycles)
+    """Return ``KFN`` for ``material`` at ``cycles`` (appendix A.6)."""
+    return material_strength_data(material, hardness_hbs).bending_life_factor(cycles, mode=mode)
 
 
 def allowable_contact_stress(
@@ -886,11 +1048,13 @@ def allowable_contact_stress(
     *,
     safety_factor: float = 1.0,
     hardness_hbs: float | None = None,
+    quality: str = "MQ_ML_MID",
+    mode: str = "lower",
 ) -> float:
     """Return ``[sigma_H] = KHN * sigma_Hlim / SH`` in MPa."""
-    row = material_strength_data(material, hardness_hbs)
     safety = positive("safety_factor", safety_factor)
-    return row.contact_life_factor(cycles) * row.contact_fatigue_limit_mpa / safety
+    limit = fatigue_limits(material, hardness_hbs, quality=quality)[0]
+    return contact_life_factor(material, cycles, hardness_hbs, mode=mode) * limit / safety
 
 
 def allowable_bending_stress(
@@ -899,11 +1063,16 @@ def allowable_bending_stress(
     *,
     safety_factor: float = 1.4,
     hardness_hbs: float | None = None,
+    quality: str = "MQ_ML_MID",
+    mode: str = "lower",
+    reversed_bending: bool = False,
 ) -> float:
     """Return ``[sigma_F] = KFN * sigma_Flim / SF`` in MPa."""
-    row = material_strength_data(material, hardness_hbs)
     safety = positive("safety_factor", safety_factor)
-    return row.bending_life_factor(cycles) * row.bending_fatigue_limit_mpa / safety
+    limit = fatigue_limits(
+        material, hardness_hbs, quality=quality, reversed_bending=reversed_bending
+    )[1]
+    return bending_life_factor(material, cycles, hardness_hbs, mode=mode) * limit / safety
 
 
 # ---------------------------------------------------------------------------

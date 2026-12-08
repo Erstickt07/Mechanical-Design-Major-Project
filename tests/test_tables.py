@@ -6,6 +6,9 @@ import pytest
 
 from src.data import (
     APPLICATION_FACTORS,
+    BENDING_LIFE_CURVES,
+    CONTACT_LIFE_CURVES,
+    FATIGUE_LIMIT_DATABASE,
     ValidationError,
     allowable_bending_stress,
     allowable_contact_stress,
@@ -19,6 +22,7 @@ from src.data import (
     dynamic_factor_constants,
     fatigue_limits,
     interpolate,
+    life_factor,
     log_interpolate,
     material_strength_data,
     tooth_form_factors,
@@ -394,9 +398,21 @@ def test_tooth_height_and_kf_beta_example() -> None:
     assert kf_beta < 1.320
 
 
-def test_kf_beta_limits() -> None:
-    assert bending_tooth_width_distribution_factor(1.3, 1.0, 100.0) == pytest.approx(1.0, abs=0.01)
-    assert bending_tooth_width_distribution_factor(1.3, 1.0e6, 1.0) == pytest.approx(1.3, rel=1e-3)
+def test_kf_beta_clamps_b_over_h_at_three_and_tends_to_kh_beta() -> None:
+    # b/h = 0.01 uses the lowest figure-10-13 curve (b/h = 3).
+    assert bending_tooth_width_distribution_factor(
+        1.3, 1.0, 100.0
+    ) == pytest.approx(1.3 ** (9.0 / 13.0))
+    assert bending_tooth_width_distribution_factor(
+        1.3, 1.0e6, 1.0
+    ) == pytest.approx(1.3, rel=1e-3)
+
+
+def test_kf_beta_figure_example_with_b_over_h_twelve() -> None:
+    # Dashed construction line in figure 10-13: KHbeta~1.17, b/h=12.
+    value = bending_tooth_width_distribution_factor(1.17, 12.0 * 4.5, 4.5)
+
+    assert value == pytest.approx(1.155, abs=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -404,9 +420,22 @@ def test_kf_beta_limits() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_material_fatigue_limits_match_example() -> None:
-    assert fatigue_limits("40Cr", 280.0) == pytest.approx((600.0, 500.0))
-    assert fatigue_limits("45", 240.0) == pytest.approx((550.0, 320.0))
+def test_material_fatigue_limits_use_mq_ml_midpoint() -> None:
+    # Default textbook reading: halfway between MQ and ML (appendix A.7).
+    assert fatigue_limits("40Cr", 280.0) == pytest.approx((648.14, 528.44), abs=0.01)
+    assert fatigue_limits("45", 240.0) == pytest.approx((548.06, 388.60), abs=0.01)
+
+
+def test_fatigue_limit_quality_override_and_reversed_bending() -> None:
+    assert fatigue_limits("40Cr", 280.0, quality="MQ") == pytest.approx(
+        (740.64, 612.0), abs=0.01
+    )
+    assert fatigue_limits("40Cr", 280.0, quality="ML") == pytest.approx(
+        (555.64, 444.88), abs=0.01
+    )
+    _, reversed_f = fatigue_limits("40Cr", 280.0, reversed_bending=True)
+    assert reversed_f == pytest.approx(528.44 * 0.70, abs=0.01)
+    assert len(FATIGUE_LIMIT_DATABASE) == 16
 
 
 def test_material_lookup_accepts_gear_material_object() -> None:
@@ -430,31 +459,56 @@ def test_material_lookup_by_name_uses_the_single_row() -> None:
     assert row.hardness_hbs == pytest.approx(280.0)
 
 
-def test_life_factors_reproduce_example_10_1() -> None:
-    assert contact_life_factor("40Cr", 3.492e9, 280.0) == pytest.approx(0.88)
-    assert bending_life_factor("40Cr", 3.492e9, 280.0) == pytest.approx(0.85)
-    assert contact_life_factor("45", 1.088e9, 240.0) == pytest.approx(0.91)
-    assert bending_life_factor("45", 1.088e9, 240.0) == pytest.approx(0.88)
+def test_life_factors_reproduce_example_10_1_within_graph_reading() -> None:
+    # Example 10-1 read-offs are near, but not identical to, the analytic
+    # three-segment curves (appendix A.6).
+    assert contact_life_factor("40Cr", 3.492e9, 280.0) == pytest.approx(0.878, abs=0.005)
+    assert bending_life_factor("40Cr", 3.492e9, 280.0) == pytest.approx(0.868, abs=0.005)
+    assert contact_life_factor("45", 1.088e9, 240.0) == pytest.approx(0.910, abs=0.005)
+    assert bending_life_factor("45", 1.088e9, 240.0) == pytest.approx(0.889, abs=0.005)
 
 
-def test_life_factors_are_between_anchor_points() -> None:
+def test_life_curve_anchors_and_long_life_modes() -> None:
+    assert life_factor(1.0e5, BENDING_LIFE_CURVES["1"]) == pytest.approx(1.476, abs=0.01)
+    assert life_factor(1.0e5, BENDING_LIFE_CURVES["2"]) == pytest.approx(1.727, abs=0.01)
+    assert life_factor(1.0e5, BENDING_LIFE_CURVES["3"]) == pytest.approx(1.221, abs=0.01)
+    assert life_factor(1.0e5, BENDING_LIFE_CURVES["4"]) == pytest.approx(1.041, abs=0.01)
+    assert life_factor(1.0e7, CONTACT_LIFE_CURVES["1"]) == pytest.approx(1.263, abs=0.01)
+    assert life_factor(1.0e7, CONTACT_LIFE_CURVES["2"]) == pytest.approx(1.129, abs=0.01)
+
+    lower = life_factor(1.0e9, CONTACT_LIFE_CURVES["1"], mode="lower")
+    upper = life_factor(1.0e9, CONTACT_LIFE_CURVES["1"], mode="upper")
+    middle = life_factor(1.0e9, CONTACT_LIFE_CURVES["1"], mode="mid")
+
+    assert lower < middle < upper == 1.0
+    assert life_factor(1.0e11, CONTACT_LIFE_CURVES["1"]) == pytest.approx(0.85)
+    with pytest.raises(ValidationError):
+        life_factor(1.0e8, CONTACT_LIFE_CURVES["1"], mode="bad")
+
+
+def test_life_factors_decrease_with_cycles() -> None:
     low = contact_life_factor("40Cr", 1.0e6, 280.0)
     middle = contact_life_factor("40Cr", 1.0e9, 280.0)
     high = contact_life_factor("40Cr", 1.0e10, 280.0)
 
     assert high < middle < low
-    assert low == pytest.approx(1.0)
+    assert low > 1.0
+    assert high == pytest.approx(0.85)
 
 
-def test_allowable_stresses_match_example_10_1() -> None:
-    assert allowable_contact_stress("40Cr", 3.492e9, hardness_hbs=280.0) == pytest.approx(528.0)
-    assert allowable_contact_stress("45", 1.088e9, hardness_hbs=240.0) == pytest.approx(500.5)
+def test_allowable_stresses_use_full_data_tables() -> None:
+    assert allowable_contact_stress(
+        "40Cr", 3.492e9, hardness_hbs=280.0
+    ) == pytest.approx(568.99, abs=0.01)
+    assert allowable_contact_stress(
+        "45", 1.088e9, hardness_hbs=240.0
+    ) == pytest.approx(498.65, abs=0.01)
     assert allowable_bending_stress(
         "40Cr", 3.492e9, safety_factor=1.4, hardness_hbs=280.0
-    ) == pytest.approx(303.57, abs=0.01)
+    ) == pytest.approx(327.67, abs=0.01)
     assert allowable_bending_stress(
         "45", 1.088e9, safety_factor=1.4, hardness_hbs=240.0
-    ) == pytest.approx(201.14, abs=0.01)
+    ) == pytest.approx(246.66, abs=0.01)
 
 
 def test_allowable_stress_rejects_zero_safety_factor() -> None:
