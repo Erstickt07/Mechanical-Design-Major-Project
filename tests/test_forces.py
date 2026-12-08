@@ -267,7 +267,7 @@ class TestDataSurface:
     def test_is_frozen(self) -> None:
         forces = _assignment_forces()
         with pytest.raises(FrozenInstanceError):
-            forces.tangential_n = 0.0  # type: ignore[misc]
+            forces.pinion_torque_nmm = 0.0  # type: ignore[misc]
         with pytest.raises(FrozenInstanceError):
             forces.reference.tangential_n = 0.0  # type: ignore[misc]
 
