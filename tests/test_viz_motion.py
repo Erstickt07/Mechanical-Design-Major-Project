@@ -147,3 +147,21 @@ def test_rejects_bad_inputs(layout) -> None:
         motion.advance(math.inf)
     with pytest.raises(ValidationError, match="speed"):
         motion.speed = 0.0
+
+
+def test_outlines_stay_clear_of_each_other_while_rotating() -> None:
+    from matplotlib.path import Path
+
+    from src.core import gear_profiles
+
+    profiles = gear_profiles(ASSIGNMENT_PAIR, points_per_flank=4)
+    for step in range(12):
+        layout = meshing_layout(
+            ASSIGNMENT_PAIR,
+            profiles=profiles,
+            pinion_rotation_rad=step * math.pi / 6,
+        )
+        pinion = Path(layout.pinion.points_mm)
+        wheel = Path(layout.wheel.points_mm)
+        assert not wheel.contains_points(layout.pinion.points_mm).any()
+        assert not pinion.contains_points(layout.wheel.points_mm).any()
