@@ -14,12 +14,14 @@ from matplotlib.figure import Figure  # noqa: E402
 from PySide6.QtWidgets import QWidget  # noqa: E402
 
 from src.data.errors import ValidationError  # noqa: E402
+from src.data.validation import finite_number  # noqa: E402
 from src.viz.drawing import (  # noqa: E402
     DEFAULT_DRAWING_OPTIONS,
     DrawingOptions,
     draw_gear_pair,
+    update_gear_pair,
 )
-from src.viz.placement import MeshingLayout  # noqa: E402
+from src.viz.placement import MeshingLayout, meshing_layout  # noqa: E402
 
 
 class GearDrawingCanvas(FigureCanvasQTAgg):
@@ -63,6 +65,26 @@ class GearDrawingCanvas(FigureCanvasQTAgg):
             )
         self._layout = layout
         self._redraw()
+
+    def set_rotation(self, angle_rad: float) -> MeshingLayout:
+        """Turn the pinion to *angle_rad* and update the two outlines.
+
+        The wheel follows from the meshing phase, so this is one frame of the
+        animation: no artist is recreated and the geometry is not recomputed.
+        Returns the layout that is now displayed.
+        """
+        if self._layout is None:
+            raise ValidationError("layout", "the canvas has no layout to rotate")
+        angle = finite_number("angle_rad", angle_rad)
+        layout = meshing_layout(
+            self._layout.pair,
+            profiles=(self._layout.pinion.profile, self._layout.wheel.profile),
+            pinion_rotation_rad=angle,
+        )
+        update_gear_pair(self.figure.axes[0], layout)
+        self._layout = layout
+        self.draw_idle()
+        return layout
 
     def _redraw(self) -> None:
         self.figure.clear()
