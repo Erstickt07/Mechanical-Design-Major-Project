@@ -7,14 +7,20 @@ strength module never hard-codes a factor or a fatigue limit.
 Sources and precedence
 ----------------------
 1. Tables and formulas reproduced in ``docs/reference/03``--``05`` are the
-   primary source: table 10-2 for ``KA``, table 10-3 for ``Kalpha``, table
-   10-4 for ``Kbeta``, table 10-5 for ``YFa/YSa`` and the material data in
-   ``docs/reference/02``/``05``.
+   primary source: table 10-1 for material properties (``docs/reference/02``),
+   table 10-2 for ``KA``, table 10-3 for ``Kalpha``, table 10-4 for ``Kbeta``
+   and table 10-5 for ``YFa/YSa``.  Complete table 10-1 and 10-3 transcriptions
+   live in ``docs/reference/07-计算数据附录.md`` (A.1 and A.2).
 2. Where the excerpt only points at a figure (10-8, 10-13, 10-18/10-19,
    10-20/10-21), the anchors below are digitised from that figure's grid.
+   Their reproduction status and pending source images are tracked in appendix
+   A.3--A.7; do not treat those anchors as textbook table values.
 3. ``docs/reference/06`` (example 10-1) is used only as a regression check.
    It is never the primary source of a table entry; a disagreement with the
    example is resolved in favour of the table, formula or figure.
+4. Each lookup constant below carries a comment naming its docs section or
+   appendix entry so that every stored value can be checked without external
+   web resources (issue #16 acceptance criterion).
 
 The functions accept plain numbers as well as the immutable objects from
 :mod:`src.data.models`.  All returned factors are dimensionless and all
@@ -26,7 +32,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import isfinite, log10
+from math import acos, cos, isfinite, log10, pi, radians, sin, sqrt, tan
 
 from .constants import MAX_PROFILE_SHIFT, MIN_PROFILE_SHIFT
 from .errors import ValidationError
@@ -118,43 +124,156 @@ class ToothFormPoint:
     ysa: float
 
 
+#: Source: table 10-5 in ``docs/reference/04`` and appendix A.3 (textbook
+#: screenshot, 2026-12-07).  The last table column is z = infinity; it is
+#: stored as 1000 so the generic interpolation helper stays finite.
+TOOTH_FORM_INFINITY_TEETH = 1000
 TOOTH_FORM_TABLE: tuple[ToothFormPoint, ...] = (
     ToothFormPoint(17, 2.97, 1.52),
+    ToothFormPoint(18, 2.91, 1.53),
     ToothFormPoint(19, 2.85, 1.54),
     ToothFormPoint(20, 2.80, 1.55),
     ToothFormPoint(21, 2.76, 1.56),
+    ToothFormPoint(22, 2.72, 1.57),
+    ToothFormPoint(23, 2.69, 1.575),
     ToothFormPoint(24, 2.65, 1.58),
     ToothFormPoint(25, 2.62, 1.59),
+    ToothFormPoint(26, 2.60, 1.595),
+    ToothFormPoint(27, 2.57, 1.60),
+    ToothFormPoint(28, 2.55, 1.61),
     ToothFormPoint(29, 2.53, 1.62),
-    ToothFormPoint(30, 2.52, 1.63),
+    ToothFormPoint(30, 2.52, 1.625),
     ToothFormPoint(35, 2.45, 1.65),
-    ToothFormPoint(40, 2.40, 1.68),
-    ToothFormPoint(50, 2.32, 1.75),
-    ToothFormPoint(60, 2.28, 1.77),
-    ToothFormPoint(80, 2.22, 1.79),
-    ToothFormPoint(100, 2.18, 1.83),
-    ToothFormPoint(200, 2.12, 1.87),
-    ToothFormPoint(1000, 2.06, 1.97),
+    ToothFormPoint(40, 2.40, 1.67),
+    ToothFormPoint(45, 2.35, 1.68),
+    ToothFormPoint(50, 2.32, 1.70),
+    ToothFormPoint(60, 2.28, 1.73),
+    ToothFormPoint(70, 2.24, 1.75),
+    ToothFormPoint(80, 2.22, 1.77),
+    ToothFormPoint(90, 2.20, 1.78),
+    ToothFormPoint(100, 2.18, 1.79),
+    ToothFormPoint(150, 2.14, 1.83),
+    ToothFormPoint(200, 2.12, 1.865),
+    ToothFormPoint(TOOTH_FORM_INFINITY_TEETH, 2.06, 1.97),
 )
 
-#: Table 10-5 is drawn for a standard full-depth tooth.  For a profile-shifted
-#: tooth the reference only says "correct according to the note"; the note is
-#: not present in the excerpt.  These linear coefficients reproduce the
-#: direction and approximate magnitude of that correction: a positive shift
-#: thickens the root (lower ``YFa``) and raises the notch stress factor ``YSa``.
-#: They are deliberately modest and are applied only after the base table
-#: lookup, so a user can replace them with measured or standard data later.
-PROFILE_SHIFT_YFA_COEFFICIENT = 0.16
-PROFILE_SHIFT_YSA_COEFFICIENT = 0.06
+#: Basic-rack parameters from table 10-5 footnote ① (appendix A.3).  They are
+#: the rack/tool parameters, not the gear's addendum diameter.
+TOOTH_FORM_PRESSURE_ANGLE_DEG = 20.0
+TOOTH_FORM_ADDENDUM_COEFFICIENT = 1.0
+TOOTH_FORM_CLEARANCE_COEFFICIENT = 0.25
+TOOTH_FORM_TOOL_TIP_RADIUS_COEFFICIENT = 0.38
+TOOTH_FORM_TOOL_TOP_LAND_COEFFICIENT = 0.0
 
 
-def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, float]:
-    """Return ``(YFa, YSa)`` for a spur gear.
+def analytic_tip_form_factors(
+    teeth: int,
+    profile_shift: float = 0.0,
+    *,
+    tip_diameter_over_module: float | None = None,
+) -> tuple[float, float]:
+    """Return raw branch-A (tip-loaded) ``(YFa, YSa)`` from appendix A.3.
+
+    Branch A is the textbook / GB/T 3480-1997 method-2 basis: the load acts at
+    the gear tip ``d_an``, and the caller must still multiply by
+    ``Yε = 0.25 + 0.75/εα`` in the bending formula.  Formulae follow
+    GB/T 3480.3-2021 / ISO 6336-3:2019 for the 30°-tangent root geometry, but
+    with the tip-loading branch selected to match table 10-5.
+
+    ``tip_diameter_over_module`` is the actual ``d_a / m_n``.  By default no
+    addendum shortening is assumed (``d_a/m_n = z + 2(ha* + x)``); pass the
+    real value from the geometry module when a shifted pair has ``Δy``.
+    """
+    teeth_value = integer("teeth", teeth, minimum=1)
+    shift = in_range(
+        "profile_shift", profile_shift, MIN_PROFILE_SHIFT, MAX_PROFILE_SHIFT
+    )
+    alpha = radians(TOOTH_FORM_PRESSURE_ANGLE_DEG)
+    ha_star = TOOTH_FORM_ADDENDUM_COEFFICIENT
+    hf_p_star = ha_star + TOOTH_FORM_CLEARANCE_COEFFICIENT
+    rho_p_star = TOOTH_FORM_TOOL_TIP_RADIUS_COEFFICIENT
+    s_pr_star = TOOTH_FORM_TOOL_TOP_LAND_COEFFICIENT
+    z = float(teeth_value)
+
+    e_star = (
+        pi / 4.0
+        - hf_p_star * tan(alpha)
+        + s_pr_star / cos(alpha)
+        - (1.0 - sin(alpha)) * rho_p_star / cos(alpha)
+    )
+    g = rho_p_star - hf_p_star + shift
+    h_coefficient = 2.0 / z * (pi / 2.0 - e_star) - pi / 3.0
+    a = 2.0 * g / z
+
+    theta = pi / 6.0
+    for _ in range(60):
+        derivative = 1.0 - a / cos(theta) ** 2
+        if abs(derivative) < 1.0e-12:
+            raise ValidationError("profile_shift", "theta iteration is singular")
+        residual = theta - a * tan(theta) + h_coefficient
+        step = residual / derivative
+        theta -= step
+        if abs(step) <= 1.0e-12:
+            break
+    else:
+        raise ValidationError("profile_shift", "theta iteration did not converge")
+
+    s_fn_star = z * sin(pi / 3.0 - theta) + sqrt(3.0) * (g / cos(theta) - rho_p_star)
+    root_denominator = cos(theta) * (z * cos(theta) ** 2 - 2.0 * g)
+    if root_denominator <= 0.0:
+        raise ValidationError("profile_shift", "invalid root geometry for this tooth count")
+    rho_f_star = rho_p_star + 2.0 * g * g / root_denominator
+
+    if tip_diameter_over_module is None:
+        tip_ratio = z + 2.0 * (ha_star + shift)
+    else:
+        tip_ratio = positive("tip_diameter_over_module", tip_diameter_over_module)
+    base_ratio = z * cos(alpha)
+    if tip_ratio <= base_ratio:
+        raise ValidationError(
+            "tip_diameter_over_module", "must exceed the base-circle diameter"
+        )
+
+    alpha_l = acos(base_ratio / tip_ratio)
+    inv = lambda value: tan(value) - value  # noqa: E731
+    gamma_l = (pi / 2.0 + 2.0 * shift * tan(alpha)) / z + inv(alpha) - inv(alpha_l)
+    alpha_fan = alpha_l - gamma_l
+    h_fa_star = 0.5 * (
+        (cos(gamma_l) - sin(gamma_l) * tan(alpha_fan)) * tip_ratio
+        - z * cos(pi / 3.0 - theta)
+        - g / cos(theta)
+        + rho_p_star
+    )
+    if h_fa_star <= 0.0:
+        raise ValidationError("profile_shift", "non-positive tip load arm")
+
+    y_fa = 6.0 * h_fa_star * cos(alpha_fan) / (s_fn_star**2 * cos(alpha))
+    length_ratio = s_fn_star / h_fa_star
+    q_s = s_fn_star / (2.0 * rho_f_star)
+    if not 1.0 <= q_s < 8.0:
+        raise ValidationError("profile_shift", "qs is outside the valid range [1, 8)")
+    y_sa = (1.2 + 0.13 * length_ratio) * q_s ** (1.0 / (1.21 + 2.3 / length_ratio))
+    return y_fa, y_sa
+
+
+def tooth_form_factors(
+    teeth: int,
+    profile_shift: float = 0.0,
+    *,
+    tip_diameter_over_module: float | None = None,
+) -> tuple[float, float]:
+    """Return ``(YFa, YSa)`` for a spur gear (table 10-5 / appendix A.3).
 
     ``teeth`` is the actual tooth count.  Values between table entries are
     interpolated linearly; values below 17 or above 1000 are clamped to the
     nearest entry because table 10-5, not an extrapolation, is the design
     basis.  ``profile_shift`` is the rack shift coefficient ``x``.
+
+    With ``x = 0`` and no explicit tip diameter the textbook table is returned
+    exactly.  Otherwise the branch-A analytic result is normalised by its
+    ``x = 0`` counterpart and applied to the table value, so the shift
+    correction follows the standard geometry while the zero point stays
+    anchored to table 10-5.
     """
     teeth_value = integer("teeth", teeth, minimum=1)
     shift = in_range(
@@ -166,10 +285,15 @@ def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, f
     yfa = interpolate(teeth_value, tuple(zip(x_values, yfa_values, strict=True)))
     ysa = interpolate(teeth_value, tuple(zip(x_values, ysa_values, strict=True)))
 
-    # Linear correction around the standard tooth.  The clamp keeps the
-    # factors physical for extreme (but still accepted) shift coefficients.
-    yfa *= 1.0 - PROFILE_SHIFT_YFA_COEFFICIENT * shift
-    ysa *= 1.0 + PROFILE_SHIFT_YSA_COEFFICIENT * shift
+    if shift == 0.0 and tip_diameter_over_module is None:
+        return yfa, ysa
+
+    shifted_yfa, shifted_ysa = analytic_tip_form_factors(
+        teeth_value, shift, tip_diameter_over_module=tip_diameter_over_module
+    )
+    reference_yfa, reference_ysa = analytic_tip_form_factors(teeth_value, 0.0)
+    yfa *= shifted_yfa / reference_yfa
+    ysa *= shifted_ysa / reference_ysa
     return max(yfa, 1.0), max(ysa, 1.0)
 
 
@@ -177,6 +301,7 @@ def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, f
 # Application factor KA (table 10-2, electric-motor column)
 # ---------------------------------------------------------------------------
 
+#: Source: table 10-2 (electric-motor column) in ``docs/reference/03`` §二.
 APPLICATION_FACTORS: dict[str, float] = {
     "uniform": 1.00,
     "light_impact": 1.25,
@@ -238,8 +363,9 @@ def application_factor(
 # Dynamic factor KV (figure 10-8)
 # ---------------------------------------------------------------------------
 
-#: Digitised grade-7 curve of figure 10-8.  The anchor values are read from
-#: the figure grid; the two velocities quoted by example 10-1 (2.282 and
+#: Digitised grade-7 curve of figure 10-8 (``docs/reference/03`` §三;
+#: original curve data pending in appendix A.4).  The anchor values are read
+#: from the figure grid; the two velocities quoted by example 10-1 (2.282 and
 #: 3.209 m/s) are retained as a regression check, not as the curve's source.
 DYNAMIC_FACTOR_GRADE_7: tuple[tuple[float, float], ...] = (
     (0.0, 1.000),
@@ -307,15 +433,21 @@ def dynamic_factor(
 
 # ---------------------------------------------------------------------------
 # Transverse load distribution factor Kalpha (table 10-3)
+# Source: docs/reference/07-计算数据附录.md A.2 and docs/reference/03 §四.
 # ---------------------------------------------------------------------------
 
+#: ``KA*Ft/b >= 100 N/mm`` branch of table 10-3.  The repeated 1.0 values
+#: expand the original merged cells: grades 5--6 for hard spur gears and
+#: grades 5--7 for soft spur gears.  KHalpha and KFalpha share each row.
 _ALPHA_AT_OR_ABOVE_100: dict[tuple[str, str], dict[int, float]] = {
-    ("hard", "spur"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.2},
+    ("hard", "spur"): {5: 1.0, 6: 1.0, 7: 1.1, 8: 1.2},
     ("hard", "helical"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4},
-    ("soft", "spur"): {5: 1.0, 6: 1.0, 7: 1.1, 8: 1.1},
+    ("soft", "spur"): {5: 1.0, 6: 1.0, 7: 1.0, 8: 1.1},
     ("soft", "helical"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4},
 }
 
+#: ``KA*Ft/b < 100 N/mm`` branch (the "5级或更低" column).  Table 10-3 gives
+#: only lower bounds, so these are design values, not exact table readings.
 _ALPHA_BELOW_100: dict[tuple[str, str], float] = {
     ("hard", "spur"): 1.2,
     ("hard", "helical"): 1.4,
@@ -334,21 +466,19 @@ def tooth_load_distribution_factor(
     hardened: bool,
     helical: bool = False,
     precision_grade: int = 7,
-    cast_iron: bool = False,
 ) -> float:
-    """Return ``Kalpha`` from table 10-3.
+    """Return ``Kalpha`` from table 10-3 (appendix A.2).
 
-    ``ka_ft_over_b_n_per_mm`` is ``KA * Ft / b``.  The table gives a single
-    "5级及更低" column for values below 100 N/mm; the textbook value is a
-    lower bound (>=1.2 for spur gears, >=1.4 for helical gears), and the
-    design value used here is that bound.  Cast-iron gears use 1.0 for both
-    contact and bending.
+    ``ka_ft_over_b_n_per_mm`` is ``KA * Ft / b``; ``precision_grade`` must
+    already be the lower of the two meshing gears' grades (footnote ①).
+    Below 100 N/mm the table gives only lower bounds (>=1.2 for spur gears,
+    >=1.4 for helical gears), and the design value used here is that bound.
+    Footnote ③ says the table also applies to grey and nodular cast iron, so
+    no separate cast-iron override is applied.
     """
     load_intensity = finite_number("ka_ft_over_b_n_per_mm", ka_ft_over_b_n_per_mm)
     if load_intensity < 0.0:
         raise ValidationError("ka_ft_over_b_n_per_mm", "must not be negative")
-    if cast_iron:
-        return 1.0
 
     grade = integer(
         "precision_grade",
@@ -407,6 +537,7 @@ class KHBetaRow:
 
 
 #: Complete table 10-4 (contact face-load factor KHbeta): 30 blocks x 15 values.
+#: Source: ``docs/reference/03`` §五 transcribed in issue #15.
 #: The textbook gives KHbeta only as this lookup table, not as an empirical
 #: formula, so this is the authoritative source; no empirical formula is used.
 KH_BETA_TABLE: tuple[KHBetaRow, ...] = (
@@ -588,6 +719,10 @@ class MaterialStrengthData:
         return log_interpolate(cycles, self.bending_life_points)
 
 
+#: Source: ``docs/reference/05`` and figures 10-20/10-21; full curve data is
+#: still pending in appendix A.7.  Table 10-1 (appendix A.1) supplies only
+#: material properties, not fatigue limits.
+#:
 #: Fatigue limits are the MQ-grade values from figure 10-20/10-21 for the
 #: two through-hardened steels used by the assignment.  Example 10-1 quotes
 #: the same numbers, but the figures--not the example--are their source.

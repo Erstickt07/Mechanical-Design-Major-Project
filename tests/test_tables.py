@@ -9,6 +9,7 @@ from src.data import (
     ValidationError,
     allowable_bending_stress,
     allowable_contact_stress,
+    analytic_tip_form_factors,
     application_factor,
     bending_life_factor,
     bending_tooth_width_distribution_factor,
@@ -86,10 +87,15 @@ def test_log_interpolation_rejects_non_positive_cycles() -> None:
     ("teeth", "expected_yfa", "expected_ysa"),
     [
         (17, 2.97, 1.52),
+        (18, 2.91, 1.53),
+        (23, 2.69, 1.575),
         (24, 2.65, 1.58),
         (25, 2.62, 1.59),
-        (100, 2.18, 1.83),
-        (200, 2.12, 1.87),
+        (30, 2.52, 1.625),
+        (45, 2.35, 1.68),
+        (100, 2.18, 1.79),
+        (150, 2.14, 1.83),
+        (200, 2.12, 1.865),
         (1000, 2.06, 1.97),
     ],
 )
@@ -107,12 +113,20 @@ def test_tooth_form_interpolates_between_table_points() -> None:
     yfa, ysa = tooth_form_factors(34)
 
     assert yfa == pytest.approx(2.52 + 0.8 * (2.45 - 2.52))
-    assert ysa == pytest.approx(1.63 + 0.8 * (1.65 - 1.63))
+    assert ysa == pytest.approx(1.625 + 0.8 * (1.65 - 1.625))
 
 
 def test_tooth_form_clamps_outside_table_range() -> None:
     assert tooth_form_factors(8) == pytest.approx((2.97, 1.52))
     assert tooth_form_factors(5000) == pytest.approx((2.06, 1.97))
+
+
+def test_analytic_branch_a_matches_table_at_z20() -> None:
+    # Regression from appendix A.3: z=20, x=0 on the tip-loading branch.
+    yfa, ysa = analytic_tip_form_factors(20, 0.0)
+
+    assert yfa == pytest.approx(2.80, abs=0.01)
+    assert ysa == pytest.approx(1.55, abs=0.01)
 
 
 def test_positive_profile_shift_lowers_yfa_and_raises_ysa() -> None:
@@ -122,6 +136,28 @@ def test_positive_profile_shift_lowers_yfa_and_raises_ysa() -> None:
 
     assert shifted_yfa < base_yfa < negative_yfa
     assert shifted_ysa > base_ysa > negative_ysa
+
+
+def test_assignment_profile_shift_uses_analytic_correction() -> None:
+    # Assignment pinion: z=34, x1=0.502 (docs/题目要求.md).
+    base_yfa, base_ysa = tooth_form_factors(34)
+    shifted_yfa, shifted_ysa = tooth_form_factors(34, profile_shift=0.502)
+
+    assert shifted_yfa < base_yfa
+    assert shifted_ysa > base_ysa
+
+
+def test_tip_diameter_override_affects_tip_loaded_factors() -> None:
+    nominal = tooth_form_factors(34, profile_shift=0.502)
+    shortened = tooth_form_factors(
+        34,
+        profile_shift=0.502,
+        tip_diameter_over_module=34.0 + 2.0 * (1.0 + 0.502) - 0.4,
+    )
+
+    assert shortened != nominal
+    with pytest.raises(ValidationError):
+        tooth_form_factors(20, 0.0, tip_diameter_over_module=10.0)
 
 
 def test_tooth_form_rejects_invalid_inputs() -> None:
@@ -194,38 +230,54 @@ def test_dynamic_factor_rejects_invalid_inputs() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_kalpha_below_100_uses_upper_bound_column() -> None:
-    assert tooth_load_distribution_factor(54.3, hardened=False) == pytest.approx(1.2)
-    assert tooth_load_distribution_factor(54.3, hardened=True) == pytest.approx(1.2)
-    assert (
-        tooth_load_distribution_factor(54.3, hardened=False, helical=True) == pytest.approx(1.4)
-    )
+@pytest.mark.parametrize(
+    ("hardened", "helical", "expected"),
+    [
+        (False, False, 1.2),
+        (True, False, 1.2),
+        (False, True, 1.4),
+        (True, True, 1.4),
+    ],
+)
+def test_kalpha_below_100_uses_upper_bound_column(
+    hardened: bool, helical: bool, expected: float
+) -> None:
+    # The "< 100 N/mm" column gives only lower bounds; code uses that bound.
+    assert tooth_load_distribution_factor(
+        99.9, hardened=hardened, helical=helical, precision_grade=5
+    ) == pytest.approx(expected)
 
 
-def test_kalpha_at_or_above_100_uses_grade_table() -> None:
-    soft_spur = tooth_load_distribution_factor(150.0, hardened=False, precision_grade=7)
-    hard_spur = tooth_load_distribution_factor(150.0, hardened=True, precision_grade=7)
-    hard_helical = tooth_load_distribution_factor(
-        150.0, hardened=True, helical=True, precision_grade=7
-    )
+@pytest.mark.parametrize(
+    ("hardened", "helical", "expected_by_grade"),
+    [
+        (False, False, {5: 1.0, 6: 1.0, 7: 1.0, 8: 1.1}),
+        (True, False, {5: 1.0, 6: 1.0, 7: 1.1, 8: 1.2}),
+        (False, True, {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4}),
+        (True, True, {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4}),
+    ],
+)
+def test_kalpha_table_10_3_full_grid(
+    hardened: bool, helical: bool, expected_by_grade: dict[int, float]
+) -> None:
+    # Expanded merged cells: hard spur grades 5-6, soft spur grades 5-7.
+    for grade, expected in expected_by_grade.items():
+        value = tooth_load_distribution_factor(
+            100.0, hardened=hardened, helical=helical, precision_grade=grade
+        )
+        assert value == pytest.approx(expected)
+        assert tooth_load_distribution_factor(
+            150.0, hardened=hardened, helical=helical, precision_grade=grade
+        ) == pytest.approx(expected)
 
-    assert (
-        tooth_load_distribution_factor(100.0, hardened=False, precision_grade=7)
-        == pytest.approx(1.1)
-    )
-    assert soft_spur == pytest.approx(1.1)
-    assert hard_spur == pytest.approx(1.2)
-    assert hard_helical == pytest.approx(1.2)
 
-
-def test_kalpha_cast_iron_is_one() -> None:
-    flat_spur = tooth_load_distribution_factor(50.0, hardened=False, cast_iron=True)
-    flat_helical = tooth_load_distribution_factor(
-        500.0, hardened=True, cast_iron=True
-    )
-
-    assert flat_spur == pytest.approx(1.0)
-    assert flat_helical == pytest.approx(1.0)
+def test_kalpha_table_10_3_applies_to_cast_iron_per_footnote() -> None:
+    # Footnote ③ of table 10-3: grey and nodular cast iron use the same table;
+    # there is no separate override returning 1.0.
+    assert tooth_load_distribution_factor(50.0, hardened=False) == pytest.approx(1.2)
+    assert tooth_load_distribution_factor(
+        500.0, hardened=False, precision_grade=7
+    ) == pytest.approx(1.0)
 
 
 def test_kalpha_rejects_grade_outside_table() -> None:
