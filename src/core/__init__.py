@@ -1,6 +1,7 @@
 """Calculation modules built on the validated data model."""
 
 from src.core.forces import (
+    ForceComponents,
     MeshForces,
     mesh_forces,
     normal_force,
@@ -27,6 +28,7 @@ from src.core.profile import (
 __all__ = [
     "GearGeometry",
     "GearPairGeometry",
+    "ForceComponents",
     "GearProfile",
     "MeshForces",
     "gear_pair_geometry",

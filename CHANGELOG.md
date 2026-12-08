@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file.
 - Add validated gear, material and operating-condition data model (#1).
 - Add angular-modified gear pair geometry with the backlash-free working pressure angle solver (#2).
 - Add closed 2D involute gear profiles with root fillets, tip arcs and sampled involute flanks (#3).
-- Add nominal tooth forces (T1, Ft, Fr, Fn) on the working pitch circle with explicit direction vectors for GUI annotation and simulation (#4).
+- Add nominal tooth forces (T1, Ft, Fr, Fn) resolved on both the reference circle (textbook/strength values) and the working pitch circle (actual components for shafts and drawing), with explicit direction vectors (#4).
 - Add built-in strength lookup tables, life factors and allowable stresses (#5).
 - Derive KHbeta from the complete table 10-4 lookup instead of an empirical formula (#15).
 - Add the calculation data appendix with complete table 10-1 and table 10-3 transcriptions (#16).
