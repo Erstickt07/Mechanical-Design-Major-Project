@@ -7,14 +7,20 @@ strength module never hard-codes a factor or a fatigue limit.
 Sources and precedence
 ----------------------
 1. Tables and formulas reproduced in ``docs/reference/03``--``05`` are the
-   primary source: table 10-2 for ``KA``, table 10-3 for ``Kalpha``, table
-   10-4 for ``Kbeta``, table 10-5 for ``YFa/YSa`` and the material data in
-   ``docs/reference/02``/``05``.
+   primary source: table 10-1 for material properties (``docs/reference/02``),
+   table 10-2 for ``KA``, table 10-3 for ``Kalpha``, table 10-4 for ``Kbeta``
+   and table 10-5 for ``YFa/YSa``.  Complete table 10-1 and 10-3 transcriptions
+   live in ``docs/reference/07-计算数据附录.md`` (A.1 and A.2).
 2. Where the excerpt only points at a figure (10-8, 10-13, 10-18/10-19,
    10-20/10-21), the anchors below are digitised from that figure's grid.
+   Their reproduction status and pending source images are tracked in appendix
+   A.3--A.7; do not treat those anchors as textbook table values.
 3. ``docs/reference/06`` (example 10-1) is used only as a regression check.
    It is never the primary source of a table entry; a disagreement with the
    example is resolved in favour of the table, formula or figure.
+4. Each lookup constant below carries a comment naming its docs section or
+   appendix entry so that every stored value can be checked without external
+   web resources (issue #16 acceptance criterion).
 
 The functions accept plain numbers as well as the immutable objects from
 :mod:`src.data.models`.  All returned factors are dimensionless and all
@@ -26,7 +32,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import isfinite, log10
+from math import acos, cos, isfinite, log, log10, pi, radians, sin, sqrt, tan
 
 from .constants import MAX_PROFILE_SHIFT, MIN_PROFILE_SHIFT
 from .errors import ValidationError
@@ -118,43 +124,156 @@ class ToothFormPoint:
     ysa: float
 
 
+#: Source: table 10-5 in ``docs/reference/04`` and appendix A.3 (textbook
+#: screenshot, 2026-12-07).  The last table column is z = infinity; it is
+#: stored as 1000 so the generic interpolation helper stays finite.
+TOOTH_FORM_INFINITY_TEETH = 1000
 TOOTH_FORM_TABLE: tuple[ToothFormPoint, ...] = (
     ToothFormPoint(17, 2.97, 1.52),
+    ToothFormPoint(18, 2.91, 1.53),
     ToothFormPoint(19, 2.85, 1.54),
     ToothFormPoint(20, 2.80, 1.55),
     ToothFormPoint(21, 2.76, 1.56),
+    ToothFormPoint(22, 2.72, 1.57),
+    ToothFormPoint(23, 2.69, 1.575),
     ToothFormPoint(24, 2.65, 1.58),
     ToothFormPoint(25, 2.62, 1.59),
+    ToothFormPoint(26, 2.60, 1.595),
+    ToothFormPoint(27, 2.57, 1.60),
+    ToothFormPoint(28, 2.55, 1.61),
     ToothFormPoint(29, 2.53, 1.62),
-    ToothFormPoint(30, 2.52, 1.63),
+    ToothFormPoint(30, 2.52, 1.625),
     ToothFormPoint(35, 2.45, 1.65),
-    ToothFormPoint(40, 2.40, 1.68),
-    ToothFormPoint(50, 2.32, 1.75),
-    ToothFormPoint(60, 2.28, 1.77),
-    ToothFormPoint(80, 2.22, 1.79),
-    ToothFormPoint(100, 2.18, 1.83),
-    ToothFormPoint(200, 2.12, 1.87),
-    ToothFormPoint(1000, 2.06, 1.97),
+    ToothFormPoint(40, 2.40, 1.67),
+    ToothFormPoint(45, 2.35, 1.68),
+    ToothFormPoint(50, 2.32, 1.70),
+    ToothFormPoint(60, 2.28, 1.73),
+    ToothFormPoint(70, 2.24, 1.75),
+    ToothFormPoint(80, 2.22, 1.77),
+    ToothFormPoint(90, 2.20, 1.78),
+    ToothFormPoint(100, 2.18, 1.79),
+    ToothFormPoint(150, 2.14, 1.83),
+    ToothFormPoint(200, 2.12, 1.865),
+    ToothFormPoint(TOOTH_FORM_INFINITY_TEETH, 2.06, 1.97),
 )
 
-#: Table 10-5 is drawn for a standard full-depth tooth.  For a profile-shifted
-#: tooth the reference only says "correct according to the note"; the note is
-#: not present in the excerpt.  These linear coefficients reproduce the
-#: direction and approximate magnitude of that correction: a positive shift
-#: thickens the root (lower ``YFa``) and raises the notch stress factor ``YSa``.
-#: They are deliberately modest and are applied only after the base table
-#: lookup, so a user can replace them with measured or standard data later.
-PROFILE_SHIFT_YFA_COEFFICIENT = 0.16
-PROFILE_SHIFT_YSA_COEFFICIENT = 0.06
+#: Basic-rack parameters from table 10-5 footnote ① (appendix A.3).  They are
+#: the rack/tool parameters, not the gear's addendum diameter.
+TOOTH_FORM_PRESSURE_ANGLE_DEG = 20.0
+TOOTH_FORM_ADDENDUM_COEFFICIENT = 1.0
+TOOTH_FORM_CLEARANCE_COEFFICIENT = 0.25
+TOOTH_FORM_TOOL_TIP_RADIUS_COEFFICIENT = 0.38
+TOOTH_FORM_TOOL_TOP_LAND_COEFFICIENT = 0.0
 
 
-def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, float]:
-    """Return ``(YFa, YSa)`` for a spur gear.
+def analytic_tip_form_factors(
+    teeth: int,
+    profile_shift: float = 0.0,
+    *,
+    tip_diameter_over_module: float | None = None,
+) -> tuple[float, float]:
+    """Return raw branch-A (tip-loaded) ``(YFa, YSa)`` from appendix A.3.
+
+    Branch A is the textbook / GB/T 3480-1997 method-2 basis: the load acts at
+    the gear tip ``d_an``, and the caller must still multiply by
+    ``Yε = 0.25 + 0.75/εα`` in the bending formula.  Formulae follow
+    GB/T 3480.3-2021 / ISO 6336-3:2019 for the 30°-tangent root geometry, but
+    with the tip-loading branch selected to match table 10-5.
+
+    ``tip_diameter_over_module`` is the actual ``d_a / m_n``.  By default no
+    addendum shortening is assumed (``d_a/m_n = z + 2(ha* + x)``); pass the
+    real value from the geometry module when a shifted pair has ``Δy``.
+    """
+    teeth_value = integer("teeth", teeth, minimum=1)
+    shift = in_range(
+        "profile_shift", profile_shift, MIN_PROFILE_SHIFT, MAX_PROFILE_SHIFT
+    )
+    alpha = radians(TOOTH_FORM_PRESSURE_ANGLE_DEG)
+    ha_star = TOOTH_FORM_ADDENDUM_COEFFICIENT
+    hf_p_star = ha_star + TOOTH_FORM_CLEARANCE_COEFFICIENT
+    rho_p_star = TOOTH_FORM_TOOL_TIP_RADIUS_COEFFICIENT
+    s_pr_star = TOOTH_FORM_TOOL_TOP_LAND_COEFFICIENT
+    z = float(teeth_value)
+
+    e_star = (
+        pi / 4.0
+        - hf_p_star * tan(alpha)
+        + s_pr_star / cos(alpha)
+        - (1.0 - sin(alpha)) * rho_p_star / cos(alpha)
+    )
+    g = rho_p_star - hf_p_star + shift
+    h_coefficient = 2.0 / z * (pi / 2.0 - e_star) - pi / 3.0
+    a = 2.0 * g / z
+
+    theta = pi / 6.0
+    for _ in range(60):
+        derivative = 1.0 - a / cos(theta) ** 2
+        if abs(derivative) < 1.0e-12:
+            raise ValidationError("profile_shift", "theta iteration is singular")
+        residual = theta - a * tan(theta) + h_coefficient
+        step = residual / derivative
+        theta -= step
+        if abs(step) <= 1.0e-12:
+            break
+    else:
+        raise ValidationError("profile_shift", "theta iteration did not converge")
+
+    s_fn_star = z * sin(pi / 3.0 - theta) + sqrt(3.0) * (g / cos(theta) - rho_p_star)
+    root_denominator = cos(theta) * (z * cos(theta) ** 2 - 2.0 * g)
+    if root_denominator <= 0.0:
+        raise ValidationError("profile_shift", "invalid root geometry for this tooth count")
+    rho_f_star = rho_p_star + 2.0 * g * g / root_denominator
+
+    if tip_diameter_over_module is None:
+        tip_ratio = z + 2.0 * (ha_star + shift)
+    else:
+        tip_ratio = positive("tip_diameter_over_module", tip_diameter_over_module)
+    base_ratio = z * cos(alpha)
+    if tip_ratio <= base_ratio:
+        raise ValidationError(
+            "tip_diameter_over_module", "must exceed the base-circle diameter"
+        )
+
+    alpha_l = acos(base_ratio / tip_ratio)
+    inv = lambda value: tan(value) - value  # noqa: E731
+    gamma_l = (pi / 2.0 + 2.0 * shift * tan(alpha)) / z + inv(alpha) - inv(alpha_l)
+    alpha_fan = alpha_l - gamma_l
+    h_fa_star = 0.5 * (
+        (cos(gamma_l) - sin(gamma_l) * tan(alpha_fan)) * tip_ratio
+        - z * cos(pi / 3.0 - theta)
+        - g / cos(theta)
+        + rho_p_star
+    )
+    if h_fa_star <= 0.0:
+        raise ValidationError("profile_shift", "non-positive tip load arm")
+
+    y_fa = 6.0 * h_fa_star * cos(alpha_fan) / (s_fn_star**2 * cos(alpha))
+    length_ratio = s_fn_star / h_fa_star
+    q_s = s_fn_star / (2.0 * rho_f_star)
+    if not 1.0 <= q_s < 8.0:
+        raise ValidationError("profile_shift", "qs is outside the valid range [1, 8)")
+    y_sa = (1.2 + 0.13 * length_ratio) * q_s ** (1.0 / (1.21 + 2.3 / length_ratio))
+    return y_fa, y_sa
+
+
+def tooth_form_factors(
+    teeth: int,
+    profile_shift: float = 0.0,
+    *,
+    tip_diameter_over_module: float | None = None,
+) -> tuple[float, float]:
+    """Return ``(YFa, YSa)`` for a spur gear (table 10-5 / appendix A.3).
 
     ``teeth`` is the actual tooth count.  Values between table entries are
     interpolated linearly; values below 17 or above 1000 are clamped to the
     nearest entry because table 10-5, not an extrapolation, is the design
     basis.  ``profile_shift`` is the rack shift coefficient ``x``.
+
+    With ``x = 0`` and no explicit tip diameter the textbook table is returned
+    exactly.  Otherwise the branch-A analytic result is normalised by its
+    ``x = 0`` counterpart and applied to the table value, so the shift
+    correction follows the standard geometry while the zero point stays
+    anchored to table 10-5.
     """
     teeth_value = integer("teeth", teeth, minimum=1)
     shift = in_range(
@@ -166,10 +285,15 @@ def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, f
     yfa = interpolate(teeth_value, tuple(zip(x_values, yfa_values, strict=True)))
     ysa = interpolate(teeth_value, tuple(zip(x_values, ysa_values, strict=True)))
 
-    # Linear correction around the standard tooth.  The clamp keeps the
-    # factors physical for extreme (but still accepted) shift coefficients.
-    yfa *= 1.0 - PROFILE_SHIFT_YFA_COEFFICIENT * shift
-    ysa *= 1.0 + PROFILE_SHIFT_YSA_COEFFICIENT * shift
+    if shift == 0.0 and tip_diameter_over_module is None:
+        return yfa, ysa
+
+    shifted_yfa, shifted_ysa = analytic_tip_form_factors(
+        teeth_value, shift, tip_diameter_over_module=tip_diameter_over_module
+    )
+    reference_yfa, reference_ysa = analytic_tip_form_factors(teeth_value, 0.0)
+    yfa *= shifted_yfa / reference_yfa
+    ysa *= shifted_ysa / reference_ysa
     return max(yfa, 1.0), max(ysa, 1.0)
 
 
@@ -177,6 +301,7 @@ def tooth_form_factors(teeth: int, profile_shift: float = 0.0) -> tuple[float, f
 # Application factor KA (table 10-2, electric-motor column)
 # ---------------------------------------------------------------------------
 
+#: Source: table 10-2 (electric-motor column) in ``docs/reference/03`` §二.
 APPLICATION_FACTORS: dict[str, float] = {
     "uniform": 1.00,
     "light_impact": 1.25,
@@ -235,61 +360,82 @@ def application_factor(
 
 
 # ---------------------------------------------------------------------------
-# Dynamic factor KV (figure 10-8)
+# Dynamic factor KV (figure 10-8, original analytic formula)
+# Source: docs/reference/07-计算数据附录.md A.4 and docs/reference/03 §三.
+# The formula is the simplified AGMA / 齿轮手册 (2nd ed., ref. [37]) basis of
+# figure 10-8; no digitised curves are used any more.
 # ---------------------------------------------------------------------------
-
-#: Digitised grade-7 curve of figure 10-8.  The anchor values are read from
-#: the figure grid; the two velocities quoted by example 10-1 (2.282 and
-#: 3.209 m/s) are retained as a regression check, not as the curve's source.
-DYNAMIC_FACTOR_GRADE_7: tuple[tuple[float, float], ...] = (
-    (0.0, 1.000),
-    (0.5, 1.008),
-    (1.0, 1.020),
-    (1.5, 1.028),
-    (2.0, 1.066),
-    (2.5, 1.091),
-    (3.0, 1.112),
-    (3.5, 1.132),
-    (4.0, 1.148),
-    (5.0, 1.180),
-    (6.0, 1.215),
-    (8.0, 1.285),
-    (10.0, 1.350),
-    (15.0, 1.500),
-    (20.0, 1.620),
-    (30.0, 1.820),
-    (50.0, 2.100),
-)
-
-#: Relative steepness of the other precision curves with respect to grade 7.
-#: Figure 10-8 is a family of curves; the grade-7 curve is the one calibrated
-#: by the course example.  These multipliers keep the ordering correct for the
-#: grades the GUI can select, while making no claim of exact figure readings.
-DYNAMIC_FACTOR_GRADE_SENSITIVITY: dict[int, float] = {
-    5: 0.35,
-    6: 0.62,
-    7: 1.00,
-    8: 1.45,
-    9: 2.05,
-    10: 2.80,
-    11: 3.80,
-    12: 5.00,
-}
 
 MIN_PRECISION_GRADE = 5
 MAX_PRECISION_GRADE = 12
+MIN_ACCURACY_COEFFICIENT = 5
+MAX_ACCURACY_COEFFICIENT = 12
+
+
+def transmission_accuracy_coefficient(
+    teeth: int,
+    module_mm: float,
+    fpt_um: float,
+) -> int:
+    """Return the handbook coefficient ``C`` from ``z``, ``m_n`` and ``f_pt``.
+
+    Formula from 齿轮手册 (2nd ed.), reproduced in appendix A.4.  ``f_pt`` is
+    in micrometres and ``m_n`` in millimetres.  The result is rounded and
+    clamped to the 5--12 range used by figure 10-8.
+    """
+    teeth_value = integer("teeth", teeth, minimum=1)
+    module = positive("module_mm", module_mm)
+    fpt = positive("fpt_um", fpt_um)
+    value = (
+        -0.5048 * log(teeth_value)
+        - 1.144 * log(module)
+        + 2.852 * log(fpt)
+        + 3.32
+    )
+    return max(MIN_ACCURACY_COEFFICIENT, min(MAX_ACCURACY_COEFFICIENT, round(value)))
+
+
+def dynamic_factor_constants(
+    accuracy_coefficient: int,
+) -> tuple[float, float, float]:
+    """Return ``(B, A, v_max)`` for one figure-10-8 coefficient ``C``.
+
+    ``v_max`` is in m/s.  For ``C <= 5`` the handbook gives ``Kv = 1.0--1.1``;
+    the code uses the lower bound (``B = 0``, ``Kv = 1``).
+    """
+    coefficient = integer(
+        "accuracy_coefficient",
+        accuracy_coefficient,
+        minimum=MIN_ACCURACY_COEFFICIENT,
+        maximum=MAX_ACCURACY_COEFFICIENT,
+    )
+    if coefficient <= 5:
+        b = 0.0
+        a = 50.0 + 56.0 * (1.0 - b)
+    else:
+        b = 0.25 * (coefficient - 5.0) ** (2.0 / 3.0)
+        a = 50.0 + 56.0 * (1.0 - b)
+    v_max = (a + (14.0 - coefficient)) ** 2 / 200.0
+    return b, a, v_max
 
 
 def dynamic_factor(
     pitch_line_velocity_m_s: float,
     precision_grade: int = 7,
+    *,
+    transmission_accuracy_coefficient: int | None = None,
 ) -> float:
-    """Return ``KV`` for a spur gear at ``pitch_line_velocity_m_s``.
+    """Return ``KV`` from the analytic basis of figure 10-8 (appendix A.4).
 
-    The grade-7 curve is interpolated directly.  Other grades scale the
-    grade-7 excess ``(KV - 1)`` by :data:`DYNAMIC_FACTOR_GRADE_SENSITIVITY`;
-    this preserves the monotonic trends of figure 10-8 without pretending to
-    reproduce every digitised curve.
+    ``B = 0.25(C - 5)^(2/3)``, ``A = 50 + 56(1 - B)`` and
+    ``Kv = [(A + sqrt(200 v)) / A]^B`` with ``v`` in m/s.  Above
+    ``v_max = [A + (14 - C)]² / 200`` the handbook requires a dynamic
+    analysis; this function clamps to the curve endpoint instead.
+
+    The textbook notes that reading ``C`` as the gear precision grade is
+    conservative.  By default ``C = precision_grade``; pass the computed
+    ``transmission_accuracy_coefficient`` when ``f_pt`` is known for a less
+    conservative value.
     """
     velocity = finite_number("pitch_line_velocity_m_s", pitch_line_velocity_m_s)
     if velocity < 0.0:
@@ -300,22 +446,39 @@ def dynamic_factor(
         minimum=MIN_PRECISION_GRADE,
         maximum=MAX_PRECISION_GRADE,
     )
-    grade_seven_value = interpolate(velocity, DYNAMIC_FACTOR_GRADE_7)
-    sensitivity = DYNAMIC_FACTOR_GRADE_SENSITIVITY[grade]
-    return 1.0 + (grade_seven_value - 1.0) * sensitivity
+    if transmission_accuracy_coefficient is None:
+        coefficient = grade
+    else:
+        coefficient = integer(
+            "transmission_accuracy_coefficient",
+            transmission_accuracy_coefficient,
+            minimum=MIN_ACCURACY_COEFFICIENT,
+            maximum=MAX_ACCURACY_COEFFICIENT,
+        )
+    b, a, v_max = dynamic_factor_constants(coefficient)
+    if b == 0.0:
+        return 1.0
+    bounded_velocity = min(velocity, v_max)
+    return ((a + sqrt(200.0 * bounded_velocity)) / a) ** b
 
 
 # ---------------------------------------------------------------------------
 # Transverse load distribution factor Kalpha (table 10-3)
+# Source: docs/reference/07-计算数据附录.md A.2 and docs/reference/03 §四.
 # ---------------------------------------------------------------------------
 
+#: ``KA*Ft/b >= 100 N/mm`` branch of table 10-3.  The repeated 1.0 values
+#: expand the original merged cells: grades 5--6 for hard spur gears and
+#: grades 5--7 for soft spur gears.  KHalpha and KFalpha share each row.
 _ALPHA_AT_OR_ABOVE_100: dict[tuple[str, str], dict[int, float]] = {
-    ("hard", "spur"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.2},
+    ("hard", "spur"): {5: 1.0, 6: 1.0, 7: 1.1, 8: 1.2},
     ("hard", "helical"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4},
-    ("soft", "spur"): {5: 1.0, 6: 1.0, 7: 1.1, 8: 1.1},
+    ("soft", "spur"): {5: 1.0, 6: 1.0, 7: 1.0, 8: 1.1},
     ("soft", "helical"): {5: 1.0, 6: 1.1, 7: 1.2, 8: 1.4},
 }
 
+#: ``KA*Ft/b < 100 N/mm`` branch (the "5级或更低" column).  Table 10-3 gives
+#: only lower bounds, so these are design values, not exact table readings.
 _ALPHA_BELOW_100: dict[tuple[str, str], float] = {
     ("hard", "spur"): 1.2,
     ("hard", "helical"): 1.4,
@@ -334,21 +497,19 @@ def tooth_load_distribution_factor(
     hardened: bool,
     helical: bool = False,
     precision_grade: int = 7,
-    cast_iron: bool = False,
 ) -> float:
-    """Return ``Kalpha`` from table 10-3.
+    """Return ``Kalpha`` from table 10-3 (appendix A.2).
 
-    ``ka_ft_over_b_n_per_mm`` is ``KA * Ft / b``.  The table gives a single
-    "5级及更低" column for values below 100 N/mm; the textbook value is a
-    lower bound (>=1.2 for spur gears, >=1.4 for helical gears), and the
-    design value used here is that bound.  Cast-iron gears use 1.0 for both
-    contact and bending.
+    ``ka_ft_over_b_n_per_mm`` is ``KA * Ft / b``; ``precision_grade`` must
+    already be the lower of the two meshing gears' grades (footnote ①).
+    Below 100 N/mm the table gives only lower bounds (>=1.2 for spur gears,
+    >=1.4 for helical gears), and the design value used here is that bound.
+    Footnote ③ says the table also applies to grey and nodular cast iron, so
+    no separate cast-iron override is applied.
     """
     load_intensity = finite_number("ka_ft_over_b_n_per_mm", ka_ft_over_b_n_per_mm)
     if load_intensity < 0.0:
         raise ValidationError("ka_ft_over_b_n_per_mm", "must not be negative")
-    if cast_iron:
-        return 1.0
 
     grade = integer(
         "precision_grade",
@@ -407,6 +568,7 @@ class KHBetaRow:
 
 
 #: Complete table 10-4 (contact face-load factor KHbeta): 30 blocks x 15 values.
+#: Source: ``docs/reference/03`` §五 transcribed in issue #15.
 #: The textbook gives KHbeta only as this lookup table, not as an empirical
 #: formula, so this is the authoritative source; no empirical formula is used.
 KH_BETA_TABLE: tuple[KHBetaRow, ...] = (
@@ -539,25 +701,32 @@ def tooth_height_mm(
     return (2.0 * addendum + clearance) * module
 
 
+#: Figure 10-13 / GB/T 3480.1 §7.5: the lowest plotted curve is b/h = 3.
+MIN_B_OVER_H_FOR_KF_BETA = 3.0
+
+
 def bending_tooth_width_distribution_factor(
     kh_beta: float,
     face_width_mm: float,
     tooth_height_mm: float,
 ) -> float:
-    """Return ``KFbeta`` from figure 10-13.
+    """Return ``KFbeta`` from figure 10-13 (appendix A.5).
 
-    The standard approximation is ``KFbeta = KHbeta ** N`` with
-    ``N = (b/h)**2 / (1 + b/h + (b/h)**2)``.  It reproduces the example value
-    (``KHbeta=1.320``, ``b/h=10.667`` gives about 1.286 against the textbook's
-    read-off 1.276) and has the correct limits: ``KFbeta -> 1`` for a narrow
-    gear and ``KFbeta -> KHbeta`` for a very wide one.
+    ``KFbeta = KHbeta ** N`` with
+    ``N = (b/h)^2 / (1 + b/h + (b/h)^2)``.  Below ``b/h = 3`` the lowest
+    plotted curve is used (ratio clamped to 3); as ``b/h -> infinity`` the
+    exponent tends to 1 and ``KFbeta -> KHbeta``.
+
+    ``face_width_mm`` must be the smaller of the two face widths (a single
+    helix width for double-helical gears); ``tooth_height_mm`` is the full
+    tooth height, ``2.25 m`` for a standard full-depth tooth.
     """
     kh_value = finite_number("kh_beta", kh_beta)
     if kh_value < 1.0:
         raise ValidationError("kh_beta", "must be at least 1.0")
     width = positive("face_width_mm", face_width_mm)
     height = positive("tooth_height_mm", tooth_height_mm)
-    ratio = width / height
+    ratio = max(width / height, MIN_B_OVER_H_FOR_KF_BETA)
     exponent = ratio * ratio / (1.0 + ratio + ratio * ratio)
     return kh_value**exponent
 
@@ -568,73 +737,188 @@ def bending_tooth_width_distribution_factor(
 
 
 @dataclass(frozen=True, slots=True)
+class LifeCurveAnchors:
+    """Three-segment log-log life curve: (N0, Kmax), (NC, 1), (1e10, 0.85)."""
+
+    n0: float
+    k_max: float
+    n_c: float
+    k_1e10: float = 0.85
+
+
+#: Source: figures 10-18/10-19 and appendix A.6.  ``lower`` is the hatched
+#: region's lower envelope, ``upper`` is 1.0, ``mid`` is their geometric mean.
+BENDING_LIFE_CURVES: dict[str, LifeCurveAnchors] = {
+    "1": LifeCurveAnchors(1.0e3, 2.5, 3.0e6),
+    "2": LifeCurveAnchors(1.0e4, 2.5, 3.0e6),
+    "3": LifeCurveAnchors(1.0e3, 1.6, 3.0e6),
+    "4": LifeCurveAnchors(1.0e3, 1.1, 3.0e6),
+}
+CONTACT_LIFE_CURVES: dict[str, LifeCurveAnchors] = {
+    "1": LifeCurveAnchors(6.0e5, 1.6, 1.6e8),
+    "2": LifeCurveAnchors(1.0e5, 1.6, 5.0e7),
+    "3": LifeCurveAnchors(1.0e5, 1.3, 2.0e6),
+    "4": LifeCurveAnchors(1.0e5, 1.1, 2.0e6),
+}
+MAX_LIFE_CYCLES = 1.0e10
+VALID_LIFE_MODES = ("lower", "mid", "upper")
+
+
+def life_factor(
+    cycles: float,
+    anchors: LifeCurveAnchors,
+    *,
+    mode: str = "lower",
+) -> float:
+    """Return ``KN`` on a figure-10-18/10-19 three-segment curve (appendix A.6)."""
+    count = positive("cycles", cycles)
+    if mode not in VALID_LIFE_MODES:
+        raise ValidationError("mode", f"expected one of {', '.join(VALID_LIFE_MODES)}")
+    if count <= anchors.n0:
+        return anchors.k_max
+    if count <= anchors.n_c:
+        exponent = log(anchors.n_c / count) / log(anchors.n_c / anchors.n0)
+        return anchors.k_max**exponent
+
+    effective = min(count, MAX_LIFE_CYCLES)
+    exponent = log(effective / anchors.n_c) / log(MAX_LIFE_CYCLES / anchors.n_c)
+    lower = anchors.k_1e10**exponent
+    if mode == "lower":
+        return lower
+    if mode == "upper":
+        return 1.0
+    return (lower * 1.0) ** 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class FatigueLimitLine:
+    """One quality line ``sigma = slope * hardness + intercept`` from figs 10-20/21."""
+
+    slope: float
+    intercept: float
+    cap: float | None = None
+
+    def value(self, hardness: float) -> float:
+        """Return the limit in MPa at ``hardness`` (cap applied when present)."""
+        result = self.slope * hardness + self.intercept
+        return min(result, self.cap) if self.cap is not None else result
+
+
+@dataclass(frozen=True, slots=True)
+class FatigueLimitMaterial:
+    """All quality lines and life curves for one material category."""
+
+    unit: str
+    hardness_min: float
+    hardness_max: float
+    bending: dict[str, FatigueLimitLine]
+    contact: dict[str, FatigueLimitLine]
+    bending_curve: str
+    contact_curve: str
+
+
+def _line(pair: tuple[float, float], cap: float | None = None) -> FatigueLimitLine:
+    return FatigueLimitLine(pair[0], pair[1], cap)
+
+
+#: Source: figures 10-20/10-21 and appendix A.7; sigma_Flim includes Y_ST = 2.
+FATIGUE_LIMIT_DATABASE: dict[str, FatigueLimitMaterial] = {
+    "GGG_nodular_iron": FatigueLimitMaterial("HBW", 175, 300,
+        {"ML": _line((0.700, 238)), "MQ": _line((0.700, 238)), "ME": _line((0.760, 268))},
+        {"ML": _line((1.434, 211)), "MQ": _line((1.434, 211)), "ME": _line((1.500, 250))},
+        "1", "1"),
+    "GTS_malleable_iron": FatigueLimitMaterial("HBW", 135, 250,
+        {"ML": _line((0.690, 154)), "MQ": _line((0.690, 154)), "ME": _line((0.806, 256))},
+        {"ML": _line((1.371, 143)), "MQ": _line((1.371, 143)), "ME": _line((1.333, 267))},
+        "1", "2"),
+    "GG_grey_iron": FatigueLimitMaterial("HBW", 150, 240,
+        {"ML": _line((0.512, 16)), "MQ": _line((0.512, 16)), "ME": _line((0.400, 106))},
+        {"ML": _line((1.033, 132)), "MQ": _line((1.033, 132)), "ME": _line((1.465, 122))},
+        "3", "3"),
+    "St_normalized_wrought": FatigueLimitMaterial("HBW", 110, 210,
+        {"ML": _line((0.910, 138)), "MQ": _line((0.910, 138)), "ME": _line((0.772, 294))},
+        {"ML": _line((1.000, 190)), "MQ": _line((1.000, 190)), "ME": _line((1.520, 250))},
+        "3", "2"),
+    "St_normalized_cast": FatigueLimitMaterial("HBW", 140, 210,
+        {"ML": _line((0.626, 124)), "MQ": _line((0.626, 124)), "ME": _line((0.508, 274))},
+        {"ML": _line((0.986, 131)), "MQ": _line((0.986, 131)), "ME": _line((1.143, 237))},
+        "3", "2"),
+    "V_alloy_steel": FatigueLimitMaterial("HBW", 200, 360,
+        {"ML": _line((0.846, 208)), "MQ": _line((0.850, 374)), "ME": _line((0.716, 462)), "MX": _line((0.716, 462))},
+        {"ML": _line((1.313, 188)), "MQ": _line((1.313, 373)), "ME": _line((1.313, 440)), "MX": _line((2.213, 260))},
+        "1", "2"),
+    "V_carbon_steel": FatigueLimitMaterial("HBW", 115, 250,
+        {"ML": _line((0.500, 216)), "MQ": _line((0.480, 326)), "ME": _line((0.566, 404))},
+        {"ML": _line((0.963, 283)), "MQ": _line((0.925, 360)), "ME": _line((0.838, 432))},
+        "1", "2"),
+    "V_alloy_cast": FatigueLimitMaterial("HBW", 200, 360,
+        {"ML": _line((0.728, 322)), "MQ": _line((0.728, 322)), "ME": _line((0.712, 372))},
+        {"ML": _line((1.276, 298)), "MQ": _line((1.276, 298)), "ME": _line((1.350, 356))},
+        "1", "2"),
+    "V_carbon_cast": FatigueLimitMaterial("HBW", 130, 215,
+        {"ML": _line((0.448, 234)), "MQ": _line((0.448, 234)), "ME": _line((0.572, 334))},
+        {"ML": _line((0.831, 300)), "MQ": _line((0.831, 300)), "ME": _line((0.951, 345))},
+        "1", "2"),
+    "Eh_case_hardened_core25_Jlow": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 850)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "Eh_case_hardened_core25_Jhigh": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 922)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "Eh_case_hardened_core30": FatigueLimitMaterial("HV1", 600, 800,
+        {"ML": _line((0.0, 624)), "MQ": _line((0.0, 1000)), "ME": _line((0.0, 1050))},
+        {"ML": _line((0.0, 1300)), "MQ": _line((0.0, 1500)), "ME": _line((0.0, 1650))},
+        "2", "2"),
+    "IF_induction_flame": FatigueLimitMaterial("HV1", 485, 660,
+        {"ML": _line((0.610, 152)), "MQ": _line((0.276, 580), 738.0), "ME": _line((0.542, 474))},
+        {"ML": _line((0.652, 609), 1000.0), "MQ": _line((0.739, 742), 1185.0), "ME": _line((0.696, 923), 1340.0)},
+        "2", "2"),
+    "NT_nitriding_steel": FatigueLimitMaterial("HV1", 650, 900,
+        {"ML": _line((0.0, 540)), "MQ": _line((0.0, 840)), "ME": _line((0.0, 936))},
+        {"ML": _line((0.0, 1125)), "MQ": _line((0.0, 1250)), "ME": _line((0.0, 1450))},
+        "3", "3"),
+    "NV_nitrided_quenched": FatigueLimitMaterial("HV1", 450, 650,
+        {"ML": _line((0.0, 516)), "MQ": _line((0.0, 726)), "ME": _line((0.0, 864))},
+        {"ML": _line((0.0, 788)), "MQ": _line((0.0, 998)), "ME": _line((0.0, 1217))},
+        "3", "3"),
+    "NV_nitrocarburized": FatigueLimitMaterial("HV1", 300, 650,
+        {"ML": _line((0.0, 450)), "MQ": _line((1.067, 240), 720.0), "ME": _line((1.067, 240), 720.0)},
+        {"ML": _line((0.0, 650)), "MQ": _line((1.167, 425), 955.0), "ME": _line((1.167, 425), 955.0)},
+        "4", "4"),
+}
+MATERIAL_KEY_ALIASES: dict[str, str] = {
+    "40CR": "V_alloy_steel",
+    "45": "V_carbon_steel",
+}
+VALID_QUALITY_GRADES = ("ML", "MQ", "ME", "MX", "MQ_ML_MID")
+
+
+@dataclass(frozen=True, slots=True)
 class MaterialStrengthData:
-    """Reference fatigue limits and life-factor curves for one material."""
+    """A material row with its hardness and life-curve assignments."""
 
     name: str
     heat_treatment: str
     hardness_hbs: float
-    contact_fatigue_limit_mpa: float
-    bending_fatigue_limit_mpa: float
-    contact_life_points: tuple[tuple[float, float], ...]
-    bending_life_points: tuple[tuple[float, float], ...]
+    material_key: str
+    bending_curve: str
+    contact_curve: str
 
-    def contact_life_factor(self, cycles: float) -> float:
-        """``KHN`` at ``cycles`` stress cycles (logarithmic interpolation)."""
-        return log_interpolate(cycles, self.contact_life_points)
+    def contact_life_factor(self, cycles: float, *, mode: str = "lower") -> float:
+        """``KHN`` at ``cycles`` stress cycles."""
+        return life_factor(cycles, CONTACT_LIFE_CURVES[self.contact_curve], mode=mode)
 
-    def bending_life_factor(self, cycles: float) -> float:
-        """``KFN`` at ``cycles`` stress cycles (logarithmic interpolation)."""
-        return log_interpolate(cycles, self.bending_life_points)
+    def bending_life_factor(self, cycles: float, *, mode: str = "lower") -> float:
+        """``KFN`` at ``cycles`` stress cycles."""
+        return life_factor(cycles, BENDING_LIFE_CURVES[self.bending_curve], mode=mode)
 
 
-#: Fatigue limits are the MQ-grade values from figure 10-20/10-21 for the
-#: two through-hardened steels used by the assignment.  Example 10-1 quotes
-#: the same numbers, but the figures--not the example--are their source.
-#:
-#: Life-factor anchors are digitised from figures 10-18/10-19 (material
-#: category 1, MQ).  The example's cycle counts fall on the same curves, so
-#: they are useful exact regression checks; they are not used to derive the
-#: other points or any table entry.
+#: Assignment materials; fatigue limits are computed from FATIGUE_LIMIT_DATABASE.
 MATERIAL_STRENGTH_TABLE: tuple[MaterialStrengthData, ...] = (
-    MaterialStrengthData(
-        name="40Cr",
-        heat_treatment="调质",
-        hardness_hbs=280.0,
-        contact_fatigue_limit_mpa=600.0,
-        bending_fatigue_limit_mpa=500.0,
-        contact_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.90),
-            (3.492e9, 0.88),
-            (1.0e10, 0.85),
-        ),
-        bending_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.89),
-            (3.492e9, 0.85),
-            (1.0e10, 0.82),
-        ),
-    ),
-    MaterialStrengthData(
-        name="45",
-        heat_treatment="调质",
-        hardness_hbs=240.0,
-        contact_fatigue_limit_mpa=550.0,
-        bending_fatigue_limit_mpa=320.0,
-        contact_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.91),
-            (3.492e9, 0.87),
-            (1.0e10, 0.84),
-        ),
-        bending_life_points=(
-            (1.0e6, 1.00),
-            (1.088e9, 0.88),
-            (3.492e9, 0.84),
-            (1.0e10, 0.81),
-        ),
-    ),
+    MaterialStrengthData("40Cr", "调质", 280.0, "V_alloy_steel", "1", "2"),
+    MaterialStrengthData("45", "调质", 240.0, "V_carbon_steel", "1", "2"),
 )
 
 _HARDNESS_TOLERANCE_HBS = 1.0
@@ -648,12 +932,7 @@ def material_strength_data(
     material: GearMaterial | str,
     hardness_hbs: float | None = None,
 ) -> MaterialStrengthData:
-    """Look up the fatigue data for 40Cr (280 HBS) or 45 steel (240 HBS).
-
-    ``material`` may be a :class:`GearMaterial` or a material name.  When a
-    name is supplied, ``hardness_hbs`` selects the row; when a
-    :class:`GearMaterial` is supplied, its own hardness is used.
-    """
+    """Return the fatigue-data row for a named material or database key."""
     if isinstance(material, GearMaterial):
         name = material.name
         target_hardness = material.hardness_hbs if hardness_hbs is None else hardness_hbs
@@ -665,53 +944,102 @@ def material_strength_data(
     candidates = [
         row for row in MATERIAL_STRENGTH_TABLE if _normalized_material_name(row.name) == normalized
     ]
-    if not candidates:
-        available = ", ".join(row.name for row in MATERIAL_STRENGTH_TABLE)
+    if candidates:
+        if target_hardness is None:
+            if len(candidates) == 1:
+                return candidates[0]
+            raise ValidationError("hardness_hbs", "is required to select a material row")
+        hardness_value = positive("hardness_hbs", target_hardness)
+        for row in candidates:
+            if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
+                return row
+        expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
+        raise ValidationError(
+            "hardness_hbs",
+            f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
+        )
+
+    key = MATERIAL_KEY_ALIASES.get(normalized, normalized)
+    if key not in FATIGUE_LIMIT_DATABASE:
         raise ValidationError(
             "material",
-            f"no fatigue data for {name!r}; available materials: {available}",
+            f"no fatigue data for {name!r}; known materials: "
+            + ", ".join(sorted(MATERIAL_KEY_ALIASES)),
         )
     if target_hardness is None:
-        if len(candidates) == 1:
-            return candidates[0]
-        raise ValidationError("hardness_hbs", "is required to select a material row")
-
+        raise ValidationError("hardness_hbs", "is required for this material")
     hardness_value = positive("hardness_hbs", target_hardness)
-    for row in candidates:
-        if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
-            return row
-    expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
-    raise ValidationError(
-        "hardness_hbs",
-        f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
+    category = FATIGUE_LIMIT_DATABASE[key]
+    return MaterialStrengthData(
+        name=key,
+        heat_treatment="见 FATIGUE_LIMIT_DATABASE",
+        hardness_hbs=hardness_value,
+        material_key=key,
+        bending_curve=category.bending_curve,
+        contact_curve=category.contact_curve,
     )
+
+
+def _resolved_limit(
+    material: GearMaterial | str,
+    hardness_hbs: float | None,
+    quality: str,
+    *,
+    contact: bool,
+) -> float:
+    if quality not in VALID_QUALITY_GRADES:
+        raise ValidationError("quality", f"expected one of {', '.join(VALID_QUALITY_GRADES)}")
+    row = material_strength_data(material, hardness_hbs)
+    category = FATIGUE_LIMIT_DATABASE[row.material_key]
+    lines = category.contact if contact else category.bending
+    if quality == "MQ_ML_MID":
+        return (lines["ML"].value(row.hardness_hbs) + lines["MQ"].value(row.hardness_hbs)) / 2.0
+    if quality not in lines:
+        raise ValidationError("quality", f"{row.material_key} has no {quality} line")
+    return lines[quality].value(row.hardness_hbs)
 
 
 def fatigue_limits(
     material: GearMaterial | str,
     hardness_hbs: float | None = None,
+    *,
+    quality: str = "MQ_ML_MID",
+    reversed_bending: bool = False,
 ) -> tuple[float, float]:
-    """Return ``(sigma_Hlim, sigma_Flim)`` in MPa for the requested material."""
-    row = material_strength_data(material, hardness_hbs)
-    return row.contact_fatigue_limit_mpa, row.bending_fatigue_limit_mpa
+    """Return ``(sigma_Hlim, sigma_Flim)`` in MPa (appendix A.7).
+
+    Defaults follow the textbook: read halfway between MQ and ML.  Hardness
+    outside the recommended range is extrapolated linearly (appendix A.7).
+    For reversed bending, ``sigma_Flim`` is reduced to 70% of the pulsating
+    value.
+    """
+    contact_limit = _resolved_limit(material, hardness_hbs, quality, contact=True)
+    bending_limit = _resolved_limit(material, hardness_hbs, quality, contact=False)
+    if reversed_bending:
+        bending_limit *= 0.70
+    return contact_limit, bending_limit
 
 
 def contact_life_factor(
     material: GearMaterial | str,
     cycles: float,
     hardness_hbs: float | None = None,
+    *,
+    mode: str = "lower",
 ) -> float:
-    """Return ``KHN`` for ``material`` at ``cycles``."""
-    return material_strength_data(material, hardness_hbs).contact_life_factor(cycles)
+    """Return ``KHN`` for ``material`` at ``cycles`` (appendix A.6)."""
+    return material_strength_data(material, hardness_hbs).contact_life_factor(cycles, mode=mode)
 
 
 def bending_life_factor(
     material: GearMaterial | str,
     cycles: float,
     hardness_hbs: float | None = None,
+    *,
+    mode: str = "lower",
 ) -> float:
-    """Return ``KFN`` for ``material`` at ``cycles``."""
-    return material_strength_data(material, hardness_hbs).bending_life_factor(cycles)
+    """Return ``KFN`` for ``material`` at ``cycles`` (appendix A.6)."""
+    return material_strength_data(material, hardness_hbs).bending_life_factor(cycles, mode=mode)
 
 
 def allowable_contact_stress(
@@ -720,11 +1048,13 @@ def allowable_contact_stress(
     *,
     safety_factor: float = 1.0,
     hardness_hbs: float | None = None,
+    quality: str = "MQ_ML_MID",
+    mode: str = "lower",
 ) -> float:
     """Return ``[sigma_H] = KHN * sigma_Hlim / SH`` in MPa."""
-    row = material_strength_data(material, hardness_hbs)
     safety = positive("safety_factor", safety_factor)
-    return row.contact_life_factor(cycles) * row.contact_fatigue_limit_mpa / safety
+    limit = fatigue_limits(material, hardness_hbs, quality=quality)[0]
+    return contact_life_factor(material, cycles, hardness_hbs, mode=mode) * limit / safety
 
 
 def allowable_bending_stress(
@@ -733,11 +1063,16 @@ def allowable_bending_stress(
     *,
     safety_factor: float = 1.4,
     hardness_hbs: float | None = None,
+    quality: str = "MQ_ML_MID",
+    mode: str = "lower",
+    reversed_bending: bool = False,
 ) -> float:
     """Return ``[sigma_F] = KFN * sigma_Flim / SF`` in MPa."""
-    row = material_strength_data(material, hardness_hbs)
     safety = positive("safety_factor", safety_factor)
-    return row.bending_life_factor(cycles) * row.bending_fatigue_limit_mpa / safety
+    limit = fatigue_limits(
+        material, hardness_hbs, quality=quality, reversed_bending=reversed_bending
+    )[1]
+    return bending_life_factor(material, cycles, hardness_hbs, mode=mode) * limit / safety
 
 
 # ---------------------------------------------------------------------------
