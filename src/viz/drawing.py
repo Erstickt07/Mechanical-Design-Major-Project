@@ -42,6 +42,9 @@ _REFERENCE_STYLE = {"linestyle": "-.", "linewidth": 0.9}
 _BASE_STYLE = {"linestyle": "--", "linewidth": 0.9}
 _WORKING_STYLE = {"linestyle": (0, (5, 2)), "linewidth": 1.0}
 
+#: Artist ids used by :func:`update_gear_pair` to find the two outlines.
+_PROFILE_GIDS = ("pinion-profile", "wheel-profile")
+
 
 @dataclass(frozen=True, slots=True)
 class DrawingOptions:
@@ -82,7 +85,7 @@ def draw_gear_pair(
     pinion = layout.pinion
     wheel = layout.wheel
 
-    for placement in (pinion, wheel):
+    for role, placement in (("pinion", pinion), ("wheel", wheel)):
         axes.add_patch(
             Polygon(
                 placement.points_mm,
@@ -92,6 +95,7 @@ def draw_gear_pair(
                 linewidth=1.0,
                 joinstyle="round",
                 zorder=1,
+                gid=f"{role}-profile",
             )
         )
         _draw_circles(axes, placement, options)
@@ -138,6 +142,28 @@ def gear_pair_figure(
     axes = figure.add_subplot(111)
     draw_gear_pair(axes, layout, options)
     return figure
+
+
+def update_gear_pair(axes: Axes, layout: MeshingLayout) -> None:
+    """Move the two profile outlines of an existing drawing to *layout*.
+
+    Only the outlines change: circles, centre marks, labels, the dimension and
+    the pitch point are fixed by the geometry, so an animation frame can reuse
+    the artists instead of rebuilding the axes.
+    """
+    _require_layout(layout)
+    outlines = {
+        patch.get_gid(): patch
+        for patch in axes.patches
+        if isinstance(patch, Polygon) and patch.get_gid() in _PROFILE_GIDS
+    }
+    missing = sorted(set(_PROFILE_GIDS) - set(outlines))
+    if missing:
+        raise ValueError(
+            f"axes do not contain a gear-pair drawing (missing {missing})"
+        )
+    outlines["pinion-profile"].set_xy(layout.pinion.points_mm)
+    outlines["wheel-profile"].set_xy(layout.wheel.points_mm)
 
 
 # ---------------------------------------------------------------------------

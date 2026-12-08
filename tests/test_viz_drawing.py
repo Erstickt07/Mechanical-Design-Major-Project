@@ -12,7 +12,12 @@ from matplotlib.patches import Circle, Polygon
 
 from src.core import gear_pair_geometry
 from src.data import DEFAULT_GEAR_PAIR, ValidationError
-from src.viz.drawing import DrawingOptions, draw_gear_pair, gear_pair_figure
+from src.viz.drawing import (
+    DrawingOptions,
+    draw_gear_pair,
+    gear_pair_figure,
+    update_gear_pair,
+)
 from src.viz.placement import meshing_layout
 
 ASSIGNMENT_PAIR = gear_pair_geometry(DEFAULT_GEAR_PAIR)
@@ -124,6 +129,34 @@ def test_all_profile_points_are_inside_the_view(drawn, layout) -> None:
         assert points[:, 0].max() < x_high
         assert points[:, 1].min() > y_low
         assert points[:, 1].max() < y_high
+
+
+def test_update_gear_pair_moves_the_outlines_only(drawn) -> None:
+    _, axes = drawn
+    circles = _circles(axes)
+    texts = list(axes.texts)
+
+    rotated = meshing_layout(ASSIGNMENT_PAIR, pinion_rotation_rad=0.4)
+    update_gear_pair(axes, rotated)
+
+    polygons = _polygons(axes)
+    assert np.allclose(polygons[0].get_xy()[:-1], rotated.pinion.points_mm)
+    assert np.allclose(polygons[1].get_xy()[:-1], rotated.wheel.points_mm)
+    assert _circles(axes) == circles
+    assert list(axes.texts) == texts
+
+
+def test_update_gear_pair_requires_a_drawn_pair() -> None:
+    figure = Figure()
+    axes = figure.add_subplot(111)
+    with pytest.raises(ValueError, match="missing"):
+        update_gear_pair(axes, meshing_layout(ASSIGNMENT_PAIR))
+
+
+def test_update_gear_pair_rejects_non_layout(drawn) -> None:
+    _, axes = drawn
+    with pytest.raises(ValidationError, match="layout"):
+        update_gear_pair(axes, object())  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------

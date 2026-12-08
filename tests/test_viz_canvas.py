@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg  # noqa: E402
-from matplotlib.patches import Polygon  # noqa: E402
+from matplotlib.patches import Circle, Polygon  # noqa: E402
 from PySide6.QtWidgets import QWidget  # noqa: E402
 
 from src.core import gear_pair_geometry  # noqa: E402
@@ -26,6 +28,10 @@ def layout():
 
 def _polygons(canvas: GearDrawingCanvas) -> list[Polygon]:
     return [p for p in canvas.figure.axes[0].patches if isinstance(p, Polygon)]
+
+
+def _circles(canvas: GearDrawingCanvas) -> list[Circle]:
+    return [p for p in canvas.figure.axes[0].patches if type(p) is Circle]
 
 
 def test_canvas_is_a_qt_widget(qt_app, layout) -> None:
@@ -77,6 +83,36 @@ def test_canvas_can_have_a_parent_widget(qt_app, layout) -> None:
     parent = QWidget()
     canvas = GearDrawingCanvas(layout, parent=parent)
     assert canvas.parent() is parent
+
+
+def test_set_rotation_updates_the_outlines(qt_app, layout) -> None:
+    canvas = GearDrawingCanvas(layout)
+    circles = _circles(canvas)
+
+    rotated = canvas.set_rotation(0.5)
+
+    assert canvas.layout is rotated
+    assert rotated.pinion_rotation_rad == pytest.approx(0.5)
+    assert rotated.wheel.rotation_rad == pytest.approx(
+        layout.wheel_phase_rad - 0.5 * 34 / 109
+    )
+    polygons = _polygons(canvas)
+    assert np.allclose(polygons[0].get_xy()[:-1], rotated.pinion.points_mm)
+    assert np.allclose(polygons[1].get_xy()[:-1], rotated.wheel.points_mm)
+    assert len(canvas.figure.axes) == 1
+    assert _circles(canvas) == circles
+
+
+def test_set_rotation_requires_a_layout(qt_app) -> None:
+    canvas = GearDrawingCanvas()
+    with pytest.raises(ValidationError, match="layout"):
+        canvas.set_rotation(0.1)
+
+
+def test_set_rotation_rejects_non_finite_angles(qt_app, layout) -> None:
+    canvas = GearDrawingCanvas(layout)
+    with pytest.raises(ValidationError, match="angle_rad"):
+        canvas.set_rotation(math.inf)
 
 
 def test_set_layout_rejects_non_layout(qt_app) -> None:

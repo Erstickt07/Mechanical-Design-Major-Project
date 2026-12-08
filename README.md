@@ -24,6 +24,12 @@ pip install -r requirements.txt
 python -m src.main
 ```
 
+The window shows the drawing of the assignment pair.  *Play* starts the
+mesh animation, *Pause* stops it where it is, *Reset* returns the pinion to
+its drawing pose, and the *Speed* box scales the animation relative to real
+time.  The pinion turns counter-clockwise once every four seconds at 1×; the
+wheel turns clockwise at the tooth ratio `z₁ / z₂`.
+
 ## Test
 
 ```powershell
