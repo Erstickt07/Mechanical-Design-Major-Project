@@ -19,7 +19,6 @@ from .models import (
 )
 from .tables import (
     APPLICATION_FACTORS,
-    DYNAMIC_FACTOR_GRADE_7,
     MATERIAL_STRENGTH_TABLE,
     TOOTH_FORM_TABLE,
     LoadFactors,
@@ -33,6 +32,7 @@ from .tables import (
     bending_tooth_width_distribution_factor,
     contact_life_factor,
     dynamic_factor,
+    dynamic_factor_constants,
     fatigue_limits,
     interpolate,
     log_interpolate,
@@ -41,13 +41,13 @@ from .tables import (
     tooth_height_mm,
     tooth_load_distribution_factor,
     tooth_width_distribution_factor,
+    transmission_accuracy_coefficient,
 )
 
 __all__ = [
     "APPLICATION_FACTORS",
     "DEFAULT_GEAR_PAIR",
     "DEFAULT_OPERATING_CONDITIONS",
-    "DYNAMIC_FACTOR_GRADE_7",
     "MATERIAL_STRENGTH_TABLE",
     "MAX_PROFILE_SHIFT",
     "MIN_PROFILE_SHIFT",
@@ -71,6 +71,7 @@ __all__ = [
     "contact_life_factor",
     "default_design_input",
     "dynamic_factor",
+    "dynamic_factor_constants",
     "fatigue_limits",
     "interpolate",
     "log_interpolate",
@@ -79,4 +80,5 @@ __all__ = [
     "tooth_height_mm",
     "tooth_load_distribution_factor",
     "tooth_width_distribution_factor",
+    "transmission_accuracy_coefficient",
 ]

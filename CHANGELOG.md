@@ -11,3 +11,4 @@ All notable changes to this project are documented in this file.
 - Add the calculation data appendix with complete table 10-1 and table 10-3 transcriptions (#16).
 - Correct Kalpha from table 10-3 (merged grade cells) and apply the table to cast-iron gears per footnote ③ (#16).
 - Complete table 10-5 transcription and implement branch-A (tip-loaded) analytic profile-shift correction for YFa/YSa (#16).
+- Replace figure 10-8 read-off curves with the original AGMA/handbook analytic Kv formula, including the C coefficient and v_max limit (#16).

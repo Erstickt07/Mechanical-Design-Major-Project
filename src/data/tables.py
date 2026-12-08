@@ -32,7 +32,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import acos, cos, isfinite, log10, pi, radians, sin, sqrt, tan
+from math import acos, cos, isfinite, log, log10, pi, radians, sin, sqrt, tan
 
 from .constants import MAX_PROFILE_SHIFT, MIN_PROFILE_SHIFT
 from .errors import ValidationError
@@ -360,62 +360,82 @@ def application_factor(
 
 
 # ---------------------------------------------------------------------------
-# Dynamic factor KV (figure 10-8)
+# Dynamic factor KV (figure 10-8, original analytic formula)
+# Source: docs/reference/07-计算数据附录.md A.4 and docs/reference/03 §三.
+# The formula is the simplified AGMA / 齿轮手册 (2nd ed., ref. [37]) basis of
+# figure 10-8; no digitised curves are used any more.
 # ---------------------------------------------------------------------------
-
-#: Digitised grade-7 curve of figure 10-8 (``docs/reference/03`` §三;
-#: original curve data pending in appendix A.4).  The anchor values are read
-#: from the figure grid; the two velocities quoted by example 10-1 (2.282 and
-#: 3.209 m/s) are retained as a regression check, not as the curve's source.
-DYNAMIC_FACTOR_GRADE_7: tuple[tuple[float, float], ...] = (
-    (0.0, 1.000),
-    (0.5, 1.008),
-    (1.0, 1.020),
-    (1.5, 1.028),
-    (2.0, 1.066),
-    (2.5, 1.091),
-    (3.0, 1.112),
-    (3.5, 1.132),
-    (4.0, 1.148),
-    (5.0, 1.180),
-    (6.0, 1.215),
-    (8.0, 1.285),
-    (10.0, 1.350),
-    (15.0, 1.500),
-    (20.0, 1.620),
-    (30.0, 1.820),
-    (50.0, 2.100),
-)
-
-#: Relative steepness of the other precision curves with respect to grade 7.
-#: Figure 10-8 is a family of curves; the grade-7 curve is the one calibrated
-#: by the course example.  These multipliers keep the ordering correct for the
-#: grades the GUI can select, while making no claim of exact figure readings.
-DYNAMIC_FACTOR_GRADE_SENSITIVITY: dict[int, float] = {
-    5: 0.35,
-    6: 0.62,
-    7: 1.00,
-    8: 1.45,
-    9: 2.05,
-    10: 2.80,
-    11: 3.80,
-    12: 5.00,
-}
 
 MIN_PRECISION_GRADE = 5
 MAX_PRECISION_GRADE = 12
+MIN_ACCURACY_COEFFICIENT = 5
+MAX_ACCURACY_COEFFICIENT = 12
+
+
+def transmission_accuracy_coefficient(
+    teeth: int,
+    module_mm: float,
+    fpt_um: float,
+) -> int:
+    """Return the handbook coefficient ``C`` from ``z``, ``m_n`` and ``f_pt``.
+
+    Formula from 齿轮手册 (2nd ed.), reproduced in appendix A.4.  ``f_pt`` is
+    in micrometres and ``m_n`` in millimetres.  The result is rounded and
+    clamped to the 5--12 range used by figure 10-8.
+    """
+    teeth_value = integer("teeth", teeth, minimum=1)
+    module = positive("module_mm", module_mm)
+    fpt = positive("fpt_um", fpt_um)
+    value = (
+        -0.5048 * log(teeth_value)
+        - 1.144 * log(module)
+        + 2.852 * log(fpt)
+        + 3.32
+    )
+    return max(MIN_ACCURACY_COEFFICIENT, min(MAX_ACCURACY_COEFFICIENT, round(value)))
+
+
+def dynamic_factor_constants(
+    accuracy_coefficient: int,
+) -> tuple[float, float, float]:
+    """Return ``(B, A, v_max)`` for one figure-10-8 coefficient ``C``.
+
+    ``v_max`` is in m/s.  For ``C <= 5`` the handbook gives ``Kv = 1.0--1.1``;
+    the code uses the lower bound (``B = 0``, ``Kv = 1``).
+    """
+    coefficient = integer(
+        "accuracy_coefficient",
+        accuracy_coefficient,
+        minimum=MIN_ACCURACY_COEFFICIENT,
+        maximum=MAX_ACCURACY_COEFFICIENT,
+    )
+    if coefficient <= 5:
+        b = 0.0
+        a = 50.0 + 56.0 * (1.0 - b)
+    else:
+        b = 0.25 * (coefficient - 5.0) ** (2.0 / 3.0)
+        a = 50.0 + 56.0 * (1.0 - b)
+    v_max = (a + (14.0 - coefficient)) ** 2 / 200.0
+    return b, a, v_max
 
 
 def dynamic_factor(
     pitch_line_velocity_m_s: float,
     precision_grade: int = 7,
+    *,
+    transmission_accuracy_coefficient: int | None = None,
 ) -> float:
-    """Return ``KV`` for a spur gear at ``pitch_line_velocity_m_s``.
+    """Return ``KV`` from the analytic basis of figure 10-8 (appendix A.4).
 
-    The grade-7 curve is interpolated directly.  Other grades scale the
-    grade-7 excess ``(KV - 1)`` by :data:`DYNAMIC_FACTOR_GRADE_SENSITIVITY`;
-    this preserves the monotonic trends of figure 10-8 without pretending to
-    reproduce every digitised curve.
+    ``B = 0.25(C - 5)^(2/3)``, ``A = 50 + 56(1 - B)`` and
+    ``Kv = [(A + sqrt(200 v)) / A]^B`` with ``v`` in m/s.  Above
+    ``v_max = [A + (14 - C)]² / 200`` the handbook requires a dynamic
+    analysis; this function clamps to the curve endpoint instead.
+
+    The textbook notes that reading ``C`` as the gear precision grade is
+    conservative.  By default ``C = precision_grade``; pass the computed
+    ``transmission_accuracy_coefficient`` when ``f_pt`` is known for a less
+    conservative value.
     """
     velocity = finite_number("pitch_line_velocity_m_s", pitch_line_velocity_m_s)
     if velocity < 0.0:
@@ -426,9 +446,20 @@ def dynamic_factor(
         minimum=MIN_PRECISION_GRADE,
         maximum=MAX_PRECISION_GRADE,
     )
-    grade_seven_value = interpolate(velocity, DYNAMIC_FACTOR_GRADE_7)
-    sensitivity = DYNAMIC_FACTOR_GRADE_SENSITIVITY[grade]
-    return 1.0 + (grade_seven_value - 1.0) * sensitivity
+    if transmission_accuracy_coefficient is None:
+        coefficient = grade
+    else:
+        coefficient = integer(
+            "transmission_accuracy_coefficient",
+            transmission_accuracy_coefficient,
+            minimum=MIN_ACCURACY_COEFFICIENT,
+            maximum=MAX_ACCURACY_COEFFICIENT,
+        )
+    b, a, v_max = dynamic_factor_constants(coefficient)
+    if b == 0.0:
+        return 1.0
+    bounded_velocity = min(velocity, v_max)
+    return ((a + sqrt(200.0 * bounded_velocity)) / a) ** b
 
 
 # ---------------------------------------------------------------------------

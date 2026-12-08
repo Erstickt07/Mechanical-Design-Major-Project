@@ -16,6 +16,7 @@ from src.data import (
     contact_life_factor,
     default_design_input,
     dynamic_factor,
+    dynamic_factor_constants,
     fatigue_limits,
     interpolate,
     log_interpolate,
@@ -24,6 +25,7 @@ from src.data import (
     tooth_height_mm,
     tooth_load_distribution_factor,
     tooth_width_distribution_factor,
+    transmission_accuracy_coefficient,
 )
 
 # ---------------------------------------------------------------------------
@@ -201,19 +203,50 @@ def test_application_factor_rejects_unknown_condition() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_dynamic_factor_grade_seven_calibration_points() -> None:
+def test_dynamic_factor_analytic_constants_match_figure_10_8() -> None:
+    b6, a6, v_max6 = dynamic_factor_constants(6)
+    assert (b6, a6, v_max6) == pytest.approx((0.25, 92.0, 50.0))
+
+    b12, a12, v_max12 = dynamic_factor_constants(12)
+    assert b12 == pytest.approx(0.9148, abs=1e-4)
+    assert a12 == pytest.approx(54.77, abs=1e-2)
+    assert v_max12 == pytest.approx(16.11, abs=1e-2)
+
+
+def test_dynamic_factor_follows_analytic_curve_nodes() -> None:
     assert dynamic_factor(0.0, 7) == pytest.approx(1.0)
-    assert dynamic_factor(1.26, 7) == pytest.approx(1.024, abs=1e-3)
-    assert dynamic_factor(2.282, 7) == pytest.approx(1.08, abs=2e-3)
-    assert dynamic_factor(3.209, 7) == pytest.approx(1.12, abs=1e-3)
+    assert dynamic_factor(10.0, 6) == pytest.approx(1.104, abs=1e-3)
+    assert dynamic_factor(20.0, 8) == pytest.approx(1.366, abs=1e-3)
+    assert dynamic_factor(10.0, 11) == pytest.approx(1.586, abs=1e-3)
+    assert dynamic_factor(11.0, 12) == pytest.approx(1.761, abs=1e-3)
 
 
-def test_dynamic_factor_is_monotonic_and_grade_sensitive() -> None:
+def test_dynamic_factor_example_readoffs_are_near_curve_seven() -> None:
+    # Example 10-1 read 1.08/1.12; with the conservative C=grade mapping the
+    # analytic curve gives 1.094/1.111.  Read-offs are not the formula source.
+    assert dynamic_factor(2.282, 7) == pytest.approx(1.094, abs=1e-3)
+    assert dynamic_factor(3.209, 7) == pytest.approx(1.111, abs=1e-3)
+
+
+def test_dynamic_factor_is_monotonic_and_clamps_at_curve_limit() -> None:
     velocities = [0.0, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0]
     grade_seven = [dynamic_factor(velocity, 7) for velocity in velocities]
 
     assert grade_seven == sorted(grade_seven)
     assert dynamic_factor(3.0, 6) < dynamic_factor(3.0, 7) < dynamic_factor(3.0, 8)
+
+    _, _, v_max9 = dynamic_factor_constants(9)
+    assert dynamic_factor(100.0, 9) == pytest.approx(dynamic_factor(v_max9, 9))
+
+
+def test_transmission_accuracy_coefficient_and_explicit_override() -> None:
+    coefficient = transmission_accuracy_coefficient(34, 2.0, 20.0)
+
+    assert isinstance(coefficient, int)
+    assert 5 <= coefficient <= 12
+    assert dynamic_factor(
+        10.0, 7, transmission_accuracy_coefficient=6
+    ) == pytest.approx(dynamic_factor(10.0, 6))
 
 
 def test_dynamic_factor_rejects_invalid_inputs() -> None:
@@ -223,6 +256,8 @@ def test_dynamic_factor_rejects_invalid_inputs() -> None:
         dynamic_factor(1.0, 4)
     with pytest.raises(ValidationError):
         dynamic_factor(1.0, 13)
+    with pytest.raises(ValidationError):
+        dynamic_factor(1.0, 7, transmission_accuracy_coefficient=13)
 
 
 # ---------------------------------------------------------------------------
