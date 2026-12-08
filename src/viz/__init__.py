@@ -8,6 +8,7 @@ from src.viz.drawing import (
     draw_gear_pair,
     gear_pair_figure,
 )
+from src.viz.motion import BASE_ANGULAR_SPEED_RAD_S, MeshingMotion
 from src.viz.placement import (
     GearPlacement,
     MeshingLayout,
@@ -16,10 +17,12 @@ from src.viz.placement import (
 )
 
 __all__ = [
+    "BASE_ANGULAR_SPEED_RAD_S",
     "DEFAULT_DRAWING_OPTIONS",
     "DrawingOptions",
     "GearPlacement",
     "MeshingLayout",
+    "MeshingMotion",
     "draw_gear_pair",
     "gear_pair_figure",
     "meshing_layout",
