@@ -24,8 +24,32 @@ from src.core.profile import (
     rotate_points,
     tooth_half_angle_rad,
 )
+from src.core.strength import (
+    ELASTIC_COEFFICIENTS,
+    BendingResult,
+    ContactResult,
+    StrengthOptions,
+    StrengthReport,
+    bending_stress,
+    contact_ratio_factors,
+    contact_stress,
+    strength_check,
+    stress_cycles,
+    zone_factor,
+)
 
 __all__ = [
+    "ELASTIC_COEFFICIENTS",
+    "StrengthOptions",
+    "BendingResult",
+    "ContactResult",
+    "StrengthReport",
+    "contact_ratio_factors",
+    "zone_factor",
+    "bending_stress",
+    "contact_stress",
+    "stress_cycles",
+    "strength_check",
     "GearGeometry",
     "GearPairGeometry",
     "ForceComponents",
