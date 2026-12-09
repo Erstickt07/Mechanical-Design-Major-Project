@@ -450,8 +450,19 @@ def test_material_lookup_accepts_gear_material_object() -> None:
 def test_material_lookup_rejects_unknown_material_or_hardness() -> None:
     with pytest.raises(ValidationError):
         material_strength_data("20CrMnTi", 300.0)
-    with pytest.raises(ValidationError):
-        material_strength_data("40Cr", 300.0)
+    row = material_strength_data("40Cr", 300.0)
+    assert row.material_key == "V_alloy_steel"
+    assert row.hardness_hbs == pytest.approx(300.0)
+    assert fatigue_limits("40Cr", 300.0) == fatigue_limits("V_alloy_steel", 300.0)
+
+
+def test_material_lookup_accepts_database_keys_in_any_spelling() -> None:
+    for name in ("V_alloy_steel", "v_alloy_steel", "V_Alloy_Steel"):
+        row = material_strength_data(name, 300.0)
+        assert row.material_key == "V_alloy_steel"
+    with pytest.raises(ValidationError) as info:
+        material_strength_data("20CrMnTi", 300.0)
+    assert "V_alloy_steel" in info.value.message
 
 
 def test_material_lookup_by_name_uses_the_single_row() -> None:

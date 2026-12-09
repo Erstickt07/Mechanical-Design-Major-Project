@@ -14,13 +14,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from matplotlib import rcParams
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.font_manager import fontManager
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, Polygon
 
 from src.data.errors import ValidationError
 from src.viz.placement import GearPlacement, MeshingLayout
+
+#: Fonts with Chinese glyphs, tried in order; the first installed one is put
+#: before the default fonts, so a character it lacks still falls back.
+CHINESE_FONTS: tuple[str, ...] = (
+    "Microsoft YaHei",
+    "SimHei",
+    "PingFang SC",
+    "Noto Sans CJK SC",
+    "Source Han Sans SC",
+)
+_FONT_READY = False
 
 #: Colours follow a simple engineering-drawing convention: the part outline is
 #: dark, construction circles are lighter and each circle family keeps its own
@@ -82,6 +95,7 @@ def draw_gear_pair(
     placed in millimetres.
     """
     _require_layout(layout)
+    _use_chinese_font()
     pinion = layout.pinion
     wheel = layout.wheel
 
@@ -210,7 +224,9 @@ def _draw_circles(axes: Axes, placement: GearPlacement, options: DrawingOptions)
 
 def _draw_center_marks(axes: Axes, layout: MeshingLayout, options: DrawingOptions) -> None:
     half = 0.02 * layout.center_distance_mm
-    labels = ("O₁", "O₂")
+    # Chinese fonts have no subscript digits and matplotlib does not fall
+    # back to another font for them, so subscripts are typeset as mathtext.
+    labels = ("$O_1$", "$O_2$")
     for placement, label in zip((layout.pinion, layout.wheel), labels, strict=True):
         x, y = placement.center_mm
         axes.plot(
@@ -242,13 +258,16 @@ def _draw_center_marks(axes: Axes, layout: MeshingLayout, options: DrawingOption
 
 
 def _draw_gear_labels(axes: Axes, layout: MeshingLayout, options: DrawingOptions) -> None:
-    for placement, symbol in ((layout.pinion, "₁"), (layout.wheel, "₂")):
+    for placement, symbol, name in (
+        (layout.pinion, "_1", "小齿轮"),
+        (layout.wheel, "_2", "大齿轮"),
+    ):
         geometry = placement.geometry
         shift = geometry.profile_shift
-        text = f"z{symbol} = {geometry.teeth}\nx{symbol} = {shift:+.3f}"
+        text = f"{name}\n$z{symbol}$ = {geometry.teeth}\n$x{symbol}$ = {shift:+.3f}"
         axes.text(
             placement.center_mm[0],
-            placement.center_mm[1] - 0.45 * placement.tip_radius_mm,
+            placement.center_mm[1] - 0.55 * placement.tip_radius_mm,
             text,
             fontsize=options.font_size - 1.0,
             color=_TEXT_COLOR,
@@ -292,7 +311,7 @@ def _draw_center_distance(axes: Axes, layout: MeshingLayout, options: DrawingOpt
     axes.text(
         distance / 2.0,
         dimension_y + 0.015 * span,
-        f"a′ = {_format_length(distance, options)} mm",
+        f"中心距 a′ = {_format_length(distance, options)} mm",
         fontsize=options.font_size,
         color=_DIMENSION_COLOR,
         ha="center",
@@ -349,17 +368,17 @@ def _set_view(axes: Axes, layout: MeshingLayout) -> None:
 
 def _legend_handles(options: DrawingOptions) -> list[Line2D]:
     entries = (
-        ("Tip circle $d_a$", _TIP_STYLE, _TIP_COLOR, options.show_tip_circles),
-        ("Root circle $d_f$", _ROOT_STYLE, _ROOT_COLOR, options.show_root_circles),
+        ("齿顶圆 $d_a$", _TIP_STYLE, _TIP_COLOR, options.show_tip_circles),
+        ("齿根圆 $d_f$", _ROOT_STYLE, _ROOT_COLOR, options.show_root_circles),
         (
-            "Reference circle $d$",
+            "分度圆 $d$",
             _REFERENCE_STYLE,
             _REFERENCE_COLOR,
             options.show_reference_circles,
         ),
-        ("Base circle $d_b$", _BASE_STYLE, _BASE_COLOR, options.show_base_circles),
+        ("基圆 $d_b$", _BASE_STYLE, _BASE_COLOR, options.show_base_circles),
         (
-            "Working pitch circle $d'$",
+            "节圆 $d'$",
             _WORKING_STYLE,
             _WORKING_COLOR,
             options.show_working_circles,
@@ -380,7 +399,7 @@ def _legend_handles(options: DrawingOptions) -> list[Line2D]:
                 markersize=5.5,
                 markerfacecolor=_MESH_COLOR,
                 markeredgecolor="white",
-                label="Pitch point $P$",
+                label="节点 $P$",
             )
         )
     return handles
@@ -389,10 +408,30 @@ def _legend_handles(options: DrawingOptions) -> list[Line2D]:
 def _default_title(layout: MeshingLayout) -> str:
     parameters = layout.pair.parameters
     return (
-        f"Spur gear pair (m = {parameters.module_mm:g} mm, "
-        f"α = {parameters.pressure_angle_deg:g}°, "
-        f"z₁ = {parameters.pinion_teeth}, z₂ = {parameters.wheel_teeth})"
+        f"直齿轮副（m = {parameters.module_mm:g} mm，"
+        f"α = {parameters.pressure_angle_deg:g}°，"
+        f"$z_1$ = {parameters.pinion_teeth}，$z_2$ = {parameters.wheel_teeth}）"
     )
+
+
+def _use_chinese_font() -> None:
+    """Put an installed Chinese font first, once per process.
+
+    Matplotlib draws a missing glyph as an empty box.  The labels are Chinese,
+    so a font with those glyphs is searched once and placed before the default
+    sans-serif fonts; symbols such as ``α`` or ``′`` still fall back.
+    """
+    global _FONT_READY
+    if _FONT_READY:
+        return
+    _FONT_READY = True
+    installed = {font.name for font in fontManager.ttflist}
+    available = [name for name in CHINESE_FONTS if name in installed]
+    if available:
+        current = list(rcParams["font.sans-serif"])
+        rcParams["font.sans-serif"] = available + [
+            name for name in current if name not in available
+        ]
 
 
 def _format_length(value: float, options: DrawingOptions) -> str:

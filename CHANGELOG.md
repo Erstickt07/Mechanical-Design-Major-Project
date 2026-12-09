@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Add the application main window: a parameter form with live model validation, result tables for the geometry, forces and fatigue checks, a verdict banner with remedies, and File/Design/View menus that connect the parameters, the drawing and the simulation (#9).
+- Calculate a design as one run (geometry, forces, strength check, drawing) in a worker thread, so that the window stays responsive and superseded runs are dropped (#9).
+- Accept the support arrangement by its aliases and reject unknown ones with the list of valid keys (#9).
 - Project scaffold, documentation and CI workflow.
 - Add validated gear, material and operating-condition data model (#1).
 - Add angular-modified gear pair geometry with the backlash-free working pressure angle solver (#2).
