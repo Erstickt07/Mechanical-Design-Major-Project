@@ -62,7 +62,7 @@ def test_axes_are_equal_aspect_and_frameless(drawn) -> None:
     _, axes = drawn
     assert axes.get_aspect() == 1.0
     assert axes.axison is False
-    assert axes.get_title().startswith("Spur gear pair")
+    assert axes.get_title().startswith("直齿轮副")
 
 
 def test_profiles_are_the_layout_points(drawn, layout) -> None:
@@ -96,7 +96,42 @@ def test_center_distance_is_dimensioned(drawn, layout) -> None:
     _, axes = drawn
     texts = [text.get_text() for text in axes.texts]
     distance = f"{layout.center_distance_mm:.3f}"
-    assert any(text.startswith("a′ =") and distance in text for text in texts)
+    assert any("a′ =" in text and distance in text for text in texts)
+    gear_labels = [text for text in texts if text.startswith(("小齿轮", "大齿轮"))]
+    assert len(gear_labels) == 2
+    assert all("\n$z" in text and "\n$x" in text for text in gear_labels)
+
+
+def test_chinese_labels_use_an_installed_chinese_font(drawn) -> None:
+    from matplotlib import font_manager, rcParams, rcParamsDefault
+
+    from src.viz.drawing import CHINESE_FONTS
+
+    families = list(rcParams["font.sans-serif"])
+    # An installed Chinese font comes first; the default fonts keep their
+    # order behind it and catch every glyph the first one lacks.
+    default = list(rcParamsDefault["font.sans-serif"])
+    chinese = [name for name in families if name not in default]
+    assert families[: len(chinese)] == chinese
+    assert all(name in CHINESE_FONTS for name in chinese)
+    assert [name for name in families if name in default] == default
+    if not chinese:
+        pytest.skip("no Chinese font is installed on this machine")
+    path = font_manager.findfont(font_manager.FontProperties(family=families[:1]))
+    glyphs = font_manager.get_font(path)
+    assert all(glyphs.get_char_index(ord(char)) for char in "直齿轮副齿顶根分度基节节点小大中心距")
+
+
+def test_no_subscript_characters_that_chinese_fonts_lack(drawn) -> None:
+    # Matplotlib does not fall back to another font for a missing glyph and
+    # the Chinese fonts have no subscript digits: they would be empty boxes.
+    _, axes = drawn
+    texts = [text.get_text() for text in axes.texts] + [axes.get_title()]
+    legend = axes.get_legend()
+    if legend is not None:
+        texts += [text.get_text() for text in legend.get_texts()]
+    for text in texts:
+        assert not any("\u2070" <= char <= "\u209f" for char in text), text
 
 
 def test_pitch_point_is_marked(drawn, layout) -> None:
@@ -114,8 +149,8 @@ def test_legend_lists_every_circle_family_and_the_pitch_point(drawn) -> None:
     assert legend is not None
     labels = [text.get_text() for text in legend.get_texts()]
     assert len(labels) == 6
-    assert labels[-1] == "Pitch point $P$"
-    for fragment in ("Tip", "Root", "Reference", "Base", "Working pitch"):
+    assert labels[-1] == "节点 $P$"
+    for fragment in ("齿顶圆", "齿根圆", "分度圆", "基圆", "节圆"):
         assert any(fragment in label for label in labels)
 
 
@@ -179,7 +214,7 @@ def test_can_hide_layers(layout) -> None:
     assert len(_circles(axes)) == 8
     assert not [line for line in axes.lines if line.get_marker() == "o"]
     assert axes.get_legend() is None
-    assert not any(text.get_text().startswith("a′ =") for text in axes.texts)
+    assert not any("a′ =" in text.get_text() for text in axes.texts)
     assert axes.get_title() == "Custom title"
 
 
