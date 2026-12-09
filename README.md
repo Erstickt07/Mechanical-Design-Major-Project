@@ -74,10 +74,7 @@ left and two tabs: 齿轮啮合演示 (drawing and simulation) and 计算结果
   it is, *复位* returns the pinion to its drawing pose, and the *速度* box
   scales the animation relative to real time.  The pinion turns
   counter-clockwise once every four seconds at 1×; the wheel turns clockwise
-  at the tooth ratio `z₁ / z₂`.  The drawing can be enlarged freely: the
-  mouse wheel zooms about the pointer, and *放大* / *缩小* / *复位视图* zoom
-  the view in steps or return to the complete pair.  The view is kept while
-  the gears turn; a new design starts from the complete view.
+  at the tooth ratio `z₁ / z₂`.
 - **计算结果** – tables of each gear, the pair, the forces, the torques, the
   two fatigue checks and the load factors.  A banner states whether both
   checks pass and lists what to change when one fails.
