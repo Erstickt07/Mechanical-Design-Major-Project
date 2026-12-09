@@ -623,6 +623,27 @@ _SUPPORT_ALIASES: dict[str, str] = {
 }
 
 
+#: Canonical support arrangements of table 10-4, in table order.
+SUPPORT_ARRANGEMENTS: tuple[str, ...] = ("symmetric", "non_symmetric", "cantilever")
+
+
+def canonical_support(support: str) -> str:
+    """Return the key of :data:`SUPPORT_ARRANGEMENTS` named by *support*.
+
+    The English and Chinese aliases of table 10-4 are accepted.  Raises a
+    ``ValidationError`` for any other text.
+    """
+    key = required_text("support", support).strip().lower().replace("-", "_")
+    key = _SUPPORT_ALIASES.get(key, key)
+    if key not in SUPPORT_ARRANGEMENTS:
+        allowed = ", ".join(SUPPORT_ARRANGEMENTS)
+        raise ValidationError(
+            "support",
+            f"unknown support arrangement {support!r}; expected one of {allowed}",
+        )
+    return key
+
+
 def _kh_beta_column_index(hardened: bool, support: str, grade: int) -> int:
     """Return the table-10-4 column index for a surface/support/grade combo."""
     target = (hardened, support, grade)
@@ -672,14 +693,7 @@ def tooth_width_distribution_factor(
     """
     phi_d_value = positive("phi_d", phi_d)
     width = positive("face_width_mm", face_width_mm)
-    support_key = required_text("support", support).strip().lower().replace("-", "_")
-    support_key = _SUPPORT_ALIASES.get(support_key, support_key)
-    if support_key not in {"symmetric", "non_symmetric", "cantilever"}:
-        allowed = ", ".join(sorted({"symmetric", "non_symmetric", "cantilever"}))
-        raise ValidationError(
-            "support",
-            f"unknown support arrangement {support!r}; expected one of {allowed}",
-        )
+    support_key = canonical_support(support)
     grade = integer("precision_grade", precision_grade, minimum=5, maximum=8)
     column_index = _kh_beta_column_index(bool(hardened), support_key, grade)
     value = _kh_beta_lookup(phi_d_value, width, column_index)
