@@ -197,6 +197,27 @@ def test_results_and_drawing_tabs_are_reachable(qt_app) -> None:
     assert window.drawing_action.isChecked()
 
 
+def test_view_buttons_zoom_the_drawing(qt_app) -> None:
+    window = MainWindow()
+    axes = window.canvas.figure.axes[0]
+
+    def limits() -> tuple[float, ...]:
+        return (*axes.get_xlim(), *axes.get_ylim())
+
+    home = limits()
+    window.zoom_in_button.click()
+    width = axes.get_xlim()[1] - axes.get_xlim()[0]
+    assert width == pytest.approx((home[1] - home[0]) / GearDrawingCanvas.ZOOM_STEP)
+    assert window.canvas.is_zoomed
+
+    window.zoom_out_button.click()
+    assert limits() == pytest.approx(home)
+    window.zoom_in_button.click()
+    window.view_button.click()
+    assert limits() == pytest.approx(home)
+    assert not window.canvas.is_zoomed
+
+
 def test_view_menu_actions_switch_the_tabs(qt_app) -> None:
     window = MainWindow()
     window.results_action.trigger()

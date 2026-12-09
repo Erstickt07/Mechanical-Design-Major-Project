@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -130,6 +131,7 @@ class MainWindow(QMainWindow):
         self.drawing_error_label.setWordWrap(True)
         self.drawing_error_label.setVisible(False)
         self.canvas = GearDrawingCanvas(layout, parent=page)
+        self.canvas.setToolTip("Mouse wheel: zoom about the pointer")
         self._layout = layout
         page_layout.addWidget(self.drawing_error_label)
         page_layout.addWidget(self.canvas, stretch=1)
@@ -138,8 +140,11 @@ class MainWindow(QMainWindow):
 
     def _build_controls(self, parent: QWidget) -> QWidget:
         controls = QWidget(parent)
-        row = QHBoxLayout(controls)
-        row.setContentsMargins(8, 4, 8, 4)
+        column = QVBoxLayout(controls)
+        column.setContentsMargins(8, 4, 8, 4)
+        column.setSpacing(2)
+        row = QHBoxLayout()
+        column.addLayout(row)
 
         self.play_button = QPushButton("Play", controls)
         self.play_button.clicked.connect(self.toggle_animation)
@@ -157,7 +162,39 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         row.addWidget(QLabel("Speed", controls))
         row.addWidget(self.speed_combo)
+        # The view controls take a second row, so the window keeps its
+        # minimum width.
+        view_row = QHBoxLayout()
+        column.addLayout(view_row)
+        self.zoom_in_button = QPushButton("Zoom in", controls)
+        self.zoom_in_button.setObjectName("zoom-in-button")
+        self.zoom_in_button.clicked.connect(
+            lambda: self.zoom_drawing(1.0 / GearDrawingCanvas.ZOOM_STEP)
+        )
+        self.zoom_out_button = QPushButton("Zoom out", controls)
+        self.zoom_out_button.setObjectName("zoom-out-button")
+        self.zoom_out_button.clicked.connect(
+            lambda: self.zoom_drawing(GearDrawingCanvas.ZOOM_STEP)
+        )
+        self.view_button = QPushButton("Reset view", controls)
+        self.view_button.setObjectName("view-reset-button")
+        self.view_button.clicked.connect(self.canvas.reset_view)
+        self.view_hint_label = QLabel("Mouse wheel: zoom about the pointer", controls)
+        # The hint may be clipped on a narrow window; it must not set the
+        # minimum width of the window.
+        self.view_hint_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        view_row.addWidget(self.zoom_in_button)
+        view_row.addWidget(self.zoom_out_button)
+        view_row.addWidget(self.view_button)
+        view_row.addSpacing(16)
+        view_row.addWidget(self.view_hint_label)
+        view_row.addStretch(1)
         return controls
+
+    def zoom_drawing(self, factor: float) -> None:
+        """Scale the drawing view by *factor* (below one enlarges)."""
+        if self.canvas.layout is not None:
+            self.canvas.zoom(factor)
 
     def _build_menus(self) -> None:
         """Add the File, Design and View menus."""
