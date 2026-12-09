@@ -17,9 +17,10 @@ animation:
 - **calculation kernel (M1–M4)** – geometry, nominal forces, bending and
   contact fatigue verdicts, textbook-example regression and hand-check
   cross validation;
-- **application layer (M5)** – 2D meshing drawing (#7, delivered), motion
-  simulation (#8, delivered), and the remaining interactive drawing,
-  export and GUI work (#9, #10, #29, #30).
+- **application layer (M5)** – 2D meshing drawing (#7), motion simulation
+  (#8) and the application window that ties the parameters, the drawing
+  and the result tables together (#9, delivered); interactive drawing and
+  export are tracked in #10, #29 and #30.
 
 ## Design result
 
@@ -53,11 +54,29 @@ pip install -r requirements.txt
 python -m src.main
 ```
 
-The window shows the drawing of the assignment pair.  *Play* starts the
-mesh animation, *Pause* stops it where it is, *Reset* returns the pinion to
-its drawing pose, and the *Speed* box scales the animation relative to real
-time.  The pinion turns counter-clockwise once every four seconds at 1×; the
-wheel turns clockwise at the tooth ratio `z₁ / z₂`.
+The window shows the parameter form on the left and two tabs: *Drawing &
+simulation* and *Results*.  It opens with the assignment pair already
+calculated.
+
+- **Parameters** – one editor per input value, grouped by section.  Every
+  edit is checked against the data model; a value that breaks a rule marks
+  its editor with the reason, and *Calculate* stays disabled until the form
+  is valid.  *Reset to assignment* (Ctrl+R) returns to the assignment values.
+- **Calculate** (F5 or the button) runs the geometry, the tooth forces, the
+  bending and contact fatigue checks and the drawing, in a worker thread so
+  that the window keeps responding.  A failure that belongs to one input
+  value is shown at that field; any other failure is described on the
+  results page.
+- **Drawing & simulation** – *Play* starts the mesh animation, *Pause*
+  stops it where it is, *Reset* returns the pinion to its drawing pose, and
+  the *Speed* box scales the animation relative to real time.  The pinion
+  turns counter-clockwise once every four seconds at 1×; the wheel turns
+  clockwise at the tooth ratio `z₁ / z₂`.
+- **Results** – tables of each gear, the pair, the forces, the torques, the
+  two fatigue checks and the load factors.  A banner states whether both
+  checks pass and lists what to change when one fails.
+- **View** menu – show or hide the parameter panel (Alt+P) and switch
+  between the drawing (Ctrl+1) and the results (Ctrl+2).
 
 ## Test
 
@@ -68,19 +87,18 @@ ruff check .
 
 The suite is organised per module: the model, tables, forces and strength
 tests pin down the numbers, and the `test_viz_*` / `test_app_main_window`
-tests pin down what the figure, canvas, animation and window actually
-show.  Boundary tests (invalid params, overlapping profiles, unknown layer,
+tests pin down what the figure, canvas, animation, parameter form, result
+tables and window actually show.  Boundary tests (invalid params, overlapping profiles, unknown layer,
 non-finite speed) are part of the contract rather than an afterthought.
 
 ## Project structure
 
 ```
 src/
-  data/          series/ratios and the gear-problem data model
-  geometry/      involute profile, meshing layout, overlap checks
-  calc/          forces, fatigue strength, tolerances
+  data/          series/ratios, data model, validation and lookup tables
+  core/          involute profiles, meshing layout, forces, fatigue checks
   viz/           drawing, canvas, motion
-  app/           main window
+  app/           main window: parameter form, result tables, design run
 docs/
   summary/       LaTeX report source (local) and summary.pdf (tracked)
   reference/     textbook extracts 01–07
@@ -96,7 +114,7 @@ tests/           pytest suite
 
 ## Status
 
-M1–M4 are complete and covered by 325 passing tests.  M5.1 (#7, 2D
-drawing) and M5.2 (#8, animation) are delivered; M5.3/M5.4 (interactive
-drawing, DXF, GUI export, performance) are tracked in issues #9, #10, #29,
-#30, #37.
+M1–M4 are complete and covered by 372 passing tests.  M6.1 (#9, the
+application window) is delivered together with the 2D drawing (#7) and the
+animation (#8); interactive drawing, DXF, GUI export and performance are
+tracked in issues #10, #29, #30 and #37.
