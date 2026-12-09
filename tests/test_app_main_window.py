@@ -51,12 +51,12 @@ def test_window_hosts_the_canvas_in_the_drawing_tab(qt_app) -> None:
     central = window.centralWidget()
     assert isinstance(central, QTabWidget)
     assert window.tabs is central
-    assert window.tabs.tabText(0) == "Drawing & simulation"
-    assert window.tabs.tabText(1) == "Results"
+    assert window.tabs.tabText(0) == "齿轮啮合演示"
+    assert window.tabs.tabText(1) == "计算结果"
     assert not isinstance(central, GearDrawingCanvas)
     assert window.canvas.window() is window
     assert len(window.canvas.figure.axes) == 1
-    assert window.windowTitle() == "Spur Gear Pair"
+    assert window.windowTitle() == "直齿轮副设计"
 
 
 def test_window_hosts_the_parameters_in_a_dock(qt_app) -> None:
@@ -91,7 +91,7 @@ def test_default_layout_matches_the_assignment_pair(qt_app) -> None:
 def test_window_reports_the_centre_distance_and_the_verdict(qt_app) -> None:
     window = MainWindow()
     assert "144.917" in status(window)
-    assert "Checks pass" in status(window)
+    assert "疲劳校核通过" in status(window)
 
 
 def test_window_shows_the_assignment_result_in_every_view(qt_app) -> None:
@@ -129,7 +129,7 @@ def test_an_invalid_form_is_not_calculated(qt_app) -> None:
     window.input_panel.calculate_button.click()
 
     assert window.result.design.gear_pair.module_mm == DEFAULT_GEAR_PAIR.module_mm
-    assert window.input_panel.error_text().startswith("Module")
+    assert window.input_panel.error_text().startswith("模数 m (mm)")
 
 
 def test_calculate_key_works_while_the_parameter_panel_is_hidden(qt_app) -> None:
@@ -165,9 +165,9 @@ def test_a_failure_without_a_field_is_shown_in_the_results(qt_app) -> None:
     assert window.result is None
     assert window.tabs.currentIndex() == 1
     assert window.results_panel.verdict_label.text() == VERDICT_ERROR
-    assert "forces" in window.results_panel.remedies_label.text()
+    assert "受力分析失败" in window.results_panel.remedies_label.text()
     assert "knot" in window.results_panel.remedies_label.text()
-    assert "Checks pass" not in status(window)
+    assert "疲劳校核通过" not in status(window)
 
 
 def test_a_pair_that_cannot_be_drawn_keeps_the_results(qt_app) -> None:
@@ -190,7 +190,8 @@ def test_results_and_drawing_tabs_are_reachable(qt_app) -> None:
     assert window.tabs.currentIndex() == 1
     assert window.results_action.isChecked()
     assert not window.drawing_action.isChecked()
-    assert window.results_panel.tabs.tabText(window.results_panel.tabs.currentIndex()) == "Bending"
+    current = window.results_panel.tabs
+    assert current.tabText(current.currentIndex()) == "齿根弯曲疲劳"
 
     window.show_drawing()
     assert window.tabs.currentIndex() == 0
@@ -258,7 +259,7 @@ def test_reset_to_assignment_restores_the_values_and_the_result(qt_app) -> None:
 def test_animation_starts_paused_at_real_time(qt_app) -> None:
     window = MainWindow()
     assert not window.is_animating
-    assert window.play_button.text() == "Play"
+    assert window.play_button.text() == "播放"
     assert window.timer.interval() == FRAME_INTERVAL_MS
     assert window.speed_combo.currentData() == pytest.approx(1.0)
 
@@ -267,12 +268,12 @@ def test_play_and_pause_toggle_the_timer(qt_app) -> None:
     window = MainWindow()
     window.play()
     assert window.is_animating
-    assert window.play_button.text() == "Pause"
+    assert window.play_button.text() == "暂停"
     window.play()  # idempotent while running
     assert window.is_animating
     window.pause()
     assert not window.is_animating
-    assert window.play_button.text() == "Play"
+    assert window.play_button.text() == "播放"
 
 
 def test_tick_advances_the_rotation_and_redraws(qt_app) -> None:
@@ -285,7 +286,7 @@ def test_tick_advances_the_rotation_and_redraws(qt_app) -> None:
     angle = window.motion.pinion_rotation_rad
     assert 0.0 < angle < 0.5
     assert window.layout.pinion.rotation_rad == pytest.approx(angle)
-    assert "Pinion rotation" in status(window)
+    assert "小齿轮转角" in status(window)
 
 
 def test_reset_returns_to_the_drawing_pose(qt_app) -> None:
@@ -369,12 +370,12 @@ def test_a_run_does_not_block_the_window(qt_app, monkeypatch) -> None:
     assert ticks, "the event loop ran while the design was being calculated"
     assert window.is_calculating
     assert not window.calculate_action.isEnabled()
-    assert "Calculating" in status(window)
+    assert "正在计算" in status(window)
     assert window.result.design.gear_pair.wheel_teeth == 109
     settle(qt_app, window)
     assert window.result.design.gear_pair.wheel_teeth == 100
     assert window.calculate_action.isEnabled()
-    assert "Checks pass" in status(window)
+    assert "疲劳校核通过" in status(window)
 
 
 def test_requests_made_while_a_run_is_busy_are_coalesced(qt_app, monkeypatch) -> None:

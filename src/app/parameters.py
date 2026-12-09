@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
+from src.app.messages import translate_message
 from src.core import StrengthOptions
 from src.data import (
     FATIGUE_LIMIT_DATABASE,
@@ -43,11 +44,13 @@ __all__ = [
     "FieldSpec",
     "FormValidationError",
     "SECTIONS",
+    "SECTION_KEYS",
     "build_design",
     "collect_errors",
     "design_values",
     "material_choices",
     "HEAT_TREATMENTS",
+    "section_key",
 ]
 
 #: Heat treatments offered for a gear material.  The choice is recorded with
@@ -72,15 +75,13 @@ def material_choices() -> tuple[tuple[str, str], ...]:
     the case-hardened and nitrided categories (HV1) are not offered.
     """
     named = tuple(
-        (
-            f"{row.name} ({row.heat_treatment}, {row.hardness_hbs:g} HBS)",
-            row.name,
-        )
+        (f"{row.name}（{row.heat_treatment}，{row.hardness_hbs:g} HBS）", row.name)
         for row in MATERIAL_STRENGTH_TABLE
     )
     categories = tuple(
         (
-            f"{key} ({category.hardness_min:g}–{category.hardness_max:g} HBW)",
+            f"{MATERIAL_CATEGORY_LABELS[key]} {key}"
+            f"（{category.hardness_min:g}–{category.hardness_max:g} HBW）",
             key,
         )
         for key, category in FATIGUE_LIMIT_DATABASE.items()
@@ -88,19 +89,34 @@ def material_choices() -> tuple[tuple[str, str], ...]:
     )
     return named + categories
 
+
+#: Chinese names of the material categories of appendix A.7 whose hardness
+#: is given in HBW.
+MATERIAL_CATEGORY_LABELS: dict[str, str] = {
+    "GGG_nodular_iron": "球墨铸铁",
+    "GTS_malleable_iron": "可锻铸铁",
+    "GG_grey_iron": "灰铸铁",
+    "St_normalized_wrought": "正火锻钢",
+    "St_normalized_cast": "正火铸钢",
+    "V_alloy_steel": "调质合金钢",
+    "V_carbon_steel": "调质碳钢",
+    "V_alloy_cast": "调质合金铸钢",
+    "V_carbon_cast": "调质碳素铸钢",
+}
+
 #: Human-readable labels of the load conditions of table 10-2.
 LOAD_CONDITION_LABELS: dict[str, str] = {
-    "uniform": "Uniform",
-    "light_impact": "Light impact",
-    "moderate_impact": "Moderate impact",
-    "heavy_impact": "Heavy impact",
+    "uniform": "均匀平稳",
+    "light_impact": "轻微冲击",
+    "moderate_impact": "中等冲击",
+    "heavy_impact": "严重冲击",
 }
 
 #: Shaft support arrangements of table 10-4.
 SUPPORT_LABELS: dict[str, str] = {
-    "symmetric": "Symmetric",
-    "non_symmetric": "Non-symmetric",
-    "cantilever": "Cantilever",
+    "symmetric": "对称布置",
+    "non_symmetric": "非对称布置",
+    "cantilever": "悬臂布置",
 }
 
 
@@ -118,18 +134,18 @@ class FieldSpec:
 
 
 def _pair(path: str, label: str, kind: type = float) -> FieldSpec:
-    return FieldSpec(f"gear_pair.{path}", label, "Gear pair", kind)
+    return FieldSpec(f"gear_pair.{path}", label, "齿轮副基本参数", kind)
 
 
 def _operating(path: str, label: str, kind: type = float) -> FieldSpec:
-    return FieldSpec(f"operating_conditions.{path}", label, "Operating conditions", kind)
+    return FieldSpec(f"operating_conditions.{path}", label, "工作条件", kind)
 
 
 def _material(gear: str, path: str, label: str, kind: type, choices=None) -> FieldSpec:
     return FieldSpec(
         f"{gear}_material.{path}",
         label,
-        f"{gear.capitalize()} material",
+        "小齿轮材料" if gear == "pinion" else "大齿轮材料",
         kind,
         choices=tuple(choices) if choices is not None else None,
     )
@@ -139,73 +155,81 @@ def _option(path: str, label: str, kind: type, choices=None) -> FieldSpec:
     return FieldSpec(
         f"options.{path}",
         label,
-        "Strength check",
+        "强度校核参数",
         kind,
         choices=tuple(choices) if choices is not None else None,
     )
 
 
+#: Sections in display order, each with an ASCII key that names its group box.
+SECTION_KEYS: dict[str, str] = {
+    "齿轮副基本参数": "gear-pair",
+    "工作条件": "operating-conditions",
+    "小齿轮材料": "pinion-material",
+    "大齿轮材料": "wheel-material",
+    "强度校核参数": "strength-check",
+}
+
 #: Sections in display order.
-SECTIONS: tuple[str, ...] = (
-    "Gear pair",
-    "Operating conditions",
-    "Pinion material",
-    "Wheel material",
-    "Strength check",
-)
+SECTIONS: tuple[str, ...] = tuple(SECTION_KEYS)
+
+
+def section_key(section: str) -> str:
+    """Return the ASCII key of a form *section*."""
+    return SECTION_KEYS[section]
 
 #: Every field of the form, in display order.
 FIELD_SPECS: tuple[FieldSpec, ...] = (
-    _pair("module_mm", "Module m (mm)"),
-    _pair("pinion_teeth", "Pinion teeth z₁", int),
-    _pair("wheel_teeth", "Wheel teeth z₂", int),
-    _pair("pressure_angle_deg", "Pressure angle α (°)"),
-    _pair("pinion_profile_shift", "Pinion profile shift x₁"),
-    _pair("wheel_profile_shift", "Wheel profile shift x₂"),
-    _pair("pinion_face_width_mm", "Pinion face width b₁ (mm)"),
-    _pair("wheel_face_width_mm", "Wheel face width b₂ (mm)"),
-    _pair("addendum_coefficient", "Addendum coefficient hₐ*"),
-    _pair("clearance_coefficient", "Clearance coefficient c*"),
-    _operating("power_kw", "Power P (kW)"),
-    _operating("pinion_speed_rpm", "Pinion speed n₁ (r/min)"),
-    _operating("life_years", "Design life (years)"),
-    _operating("working_days_per_year", "Working days per year", int),
-    _operating("hours_per_day", "Hours per day"),
-    _material("pinion", "name", "Name", str, material_choices()),
+    _pair("module_mm", "模数 m (mm)"),
+    _pair("pinion_teeth", "小齿轮齿数 z₁", int),
+    _pair("wheel_teeth", "大齿轮齿数 z₂", int),
+    _pair("pressure_angle_deg", "压力角 α (°)"),
+    _pair("pinion_profile_shift", "小齿轮变位系数 x₁"),
+    _pair("wheel_profile_shift", "大齿轮变位系数 x₂"),
+    _pair("pinion_face_width_mm", "小齿轮齿宽 b₁ (mm)"),
+    _pair("wheel_face_width_mm", "大齿轮齿宽 b₂ (mm)"),
+    _pair("addendum_coefficient", "齿顶高系数 hₐ*"),
+    _pair("clearance_coefficient", "顶隙系数 c*"),
+    _operating("power_kw", "功率 P (kW)"),
+    _operating("pinion_speed_rpm", "小齿轮转速 n₁ (r/min)"),
+    _operating("life_years", "设计寿命 (年)"),
+    _operating("working_days_per_year", "每年工作天数", int),
+    _operating("hours_per_day", "每天工作小时数 (h)"),
+    _material("pinion", "name", "材料", str, material_choices()),
     _material(
         "pinion",
         "heat_treatment",
-        "Heat treatment",
+        "热处理",
         str,
         [(treatment, treatment) for treatment in HEAT_TREATMENTS],
     ),
-    _material("pinion", "hardness_hbs", "Hardness (HBS)", float),
-    _material("wheel", "name", "Name", str, material_choices()),
+    _material("pinion", "hardness_hbs", "硬度 (HBS)", float),
+    _material("wheel", "name", "材料", str, material_choices()),
     _material(
         "wheel",
         "heat_treatment",
-        "Heat treatment",
+        "热处理",
         str,
         [(treatment, treatment) for treatment in HEAT_TREATMENTS],
     ),
-    _material("wheel", "hardness_hbs", "Hardness (HBS)", float),
-    _option("precision_grade", "Precision grade", int),
+    _material("wheel", "hardness_hbs", "硬度 (HBS)", float),
+    _option("precision_grade", "精度等级", int),
     _option(
         "load_condition",
-        "Load condition",
+        "载荷状态",
         str,
         [(LOAD_CONDITION_LABELS[key], key) for key in APPLICATION_FACTORS],
     ),
-    _option("speed_increasing", "Speed-increasing drive (K_A × 1.1)", bool),
+    _option("speed_increasing", "增速传动 (K_A × 1.1)", bool),
     _option(
         "support",
-        "Shaft support",
+        "轴支承布置",
         str,
         [(SUPPORT_LABELS[key], key) for key in SUPPORT_ARRANGEMENTS],
     ),
-    _option("contact_safety_factor", "Safety factor S_H", float),
-    _option("bending_safety_factor", "Safety factor S_F", float),
-    _option("elastic_coefficient", "Elastic coefficient Z_E (MPa^½)", float),
+    _option("contact_safety_factor", "接触安全系数 S_H", float),
+    _option("bending_safety_factor", "弯曲安全系数 S_F", float),
+    _option("elastic_coefficient", "弹性系数 Z_E (MPa^1/2)", float),
 )
 
 PATHS: tuple[str, ...] = tuple(spec.path for spec in FIELD_SPECS)
@@ -216,6 +240,24 @@ UNEXPOSED_OPTION_FIELDS: tuple[str, ...] = (
     "contact_fatigue_limits_mpa",
     "bending_fatigue_limits_mpa",
 )
+
+
+#: Chinese names of model fields that no editor of the form represents.
+FIELD_LABELS: dict[str, str] = {
+    "contact_ratio": "重合度",
+    "design": "设计参数",
+    "fatigue_limits": "疲劳极限",
+    "geometry": "齿轮几何参数",
+    "involute": "渐开线计算",
+    "kh_beta": "齿向载荷分布系数",
+    "load_condition": "载荷状态",
+    "material": "材料",
+    "options": "强度校核参数",
+    "pitch_line_velocity_m_s": "分度圆周速度",
+    "precision_grade": "精度等级",
+    "support": "轴支承布置",
+    "tip_diameter_over_module": "齿顶圆直径与模数之比",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,11 +272,11 @@ class FieldError:
 
     @property
     def label(self) -> str:
-        """Label of the offending field, or the model field name."""
+        """Label of the offending field, or the model field name in Chinese."""
         for spec in FIELD_SPECS:
             if spec.path == self.path:
                 return spec.label
-        return self.field
+        return FIELD_LABELS.get(self.field, self.field)
 
     def __str__(self) -> str:
         return f"{self.label}: {self.message}"
@@ -300,15 +342,15 @@ def _parse(spec: FieldSpec, raw: object) -> object:
         return raw
     text = raw.strip()
     if not text:
-        raise ValidationError(spec.path, "must not be empty")
+        raise ValidationError(spec.path, "不能为空")
     try:
         number = float(text)
     except ValueError:
-        raise ValidationError(spec.path, f"must be a number; got {text!r}") from None
+        raise ValidationError(spec.path, f"必须是数字，当前为“{text}”") from None
     if spec.kind is int:
         if number.is_integer():
             return int(number)
-        raise ValidationError(spec.path, f"must be a whole number; got {text!r}")
+        raise ValidationError(spec.path, f"必须是整数，当前为“{text}”")
     return number
 
 
@@ -323,9 +365,8 @@ def _check_hardness_range(name: str, hardness: float) -> None:
     if not category.hardness_min <= hardness <= category.hardness_max:
         raise ValidationError(
             "hardness_hbs",
-            f"{hardness:g} HBS is outside the recommended range "
-            f"{category.hardness_min:g}–{category.hardness_max:g} {category.unit} "
-            f"of {name}",
+            f"硬度 {hardness:g} HBS 超出材料 {name} 的推荐范围 "
+            f"{category.hardness_min:g}–{category.hardness_max:g} {category.unit}",
         )
 
 
@@ -406,7 +447,7 @@ def collect_errors(values: Mapping[str, object]) -> tuple[FieldError, ...]:
             _build_once(work)
         except ValidationError as exc:
             path = path_for_field(exc.field)
-            errors.append(FieldError(path, exc.field, exc.message))
+            errors.append(FieldError(path, exc.field, translate_message(exc.message)))
             if path is None or path in replaced or path not in ASSIGNMENT_VALUES:
                 break
             replaced.add(path)

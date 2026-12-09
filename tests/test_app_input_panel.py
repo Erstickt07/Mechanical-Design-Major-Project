@@ -8,10 +8,10 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit
+from PySide6.QtWidgets import QCheckBox, QComboBox, QGroupBox, QLineEdit
 
 from src.app.input_panel import InputPanel
-from src.app.parameters import FieldError, build_design, design_values
+from src.app.parameters import SECTIONS, FieldError, build_design, design_values
 from src.core import StrengthOptions
 from src.data import default_design_input
 
@@ -29,7 +29,7 @@ def test_panel_edits_every_registered_field(qt_app) -> None:
     editors += panel.findChildren(QCheckBox)
     names = {editor.objectName() for editor in editors}
     assert names == set(design_values(default_design_input()))
-    assert panel.calculate_button.text() == "Calculate"
+    assert panel.calculate_button.text() == "计算"
     assert panel.calculate_button.shortcut().isEmpty()
 
 
@@ -64,7 +64,7 @@ def test_typing_a_value_emits_and_marks_invalid_fields(qt_app) -> None:
         "gear_pair.module_mm",
         "gear_pair.pinion_teeth",
     )
-    assert "Module m (mm): must be a number; got 'abc'" in panel.error_text()
+    assert "模数 m (mm): 必须是数字，当前为“abc”" in panel.error_text()
     assert panel.editor("gear_pair.module_mm").property("invalid") is True
     assert panel.editor("gear_pair.module_mm").toolTip()
     assert not panel.editor("gear_pair.wheel_teeth").property("invalid")
@@ -123,7 +123,7 @@ def test_run_errors_are_shown_until_the_form_is_edited(qt_app) -> None:
         (FieldError("gear_pair.pinion_profile_shift", "pinion_profile_shift", "pointed tip"),)
     )
     assert panel.invalid_paths() == ("gear_pair.pinion_profile_shift",)
-    assert panel.error_text() == "Pinion profile shift x₁: pointed tip"
+    assert panel.error_text() == "小齿轮变位系数 x₁: pointed tip"
     assert not panel.calculate_button.isEnabled()
 
     panel.set_text("gear_pair.pinion_profile_shift", "0.4")
@@ -162,3 +162,15 @@ def test_calculate_button_requests_a_calculation(qt_app) -> None:
     panel.calculate_requested.connect(lambda: requests.append(1))
     panel.calculate_button.click()
     assert requests == [1]
+
+
+def test_the_form_is_shown_in_chinese_with_ascii_object_names(qt_app) -> None:
+    panel = make_panel(qt_app)
+
+    assert panel.findChild(QGroupBox, "section-gear-pair").title() == "齿轮副基本参数"
+    assert panel.findChild(QGroupBox, "section-strength-check").title() == "强度校核参数"
+    assert {box.title() for box in panel.findChildren(QGroupBox)} == set(SECTIONS)
+    assert panel.calculate_button.text() == "计算"
+    assert panel.reset_button.text() == "恢复课程设计默认值"
+    # The identifiers of the fields stay ASCII, so tests and scripts can find them.
+    assert all(path.isascii() for path in design_values(default_design_input()))

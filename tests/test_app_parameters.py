@@ -89,12 +89,12 @@ def test_text_is_parsed_and_the_model_rules_report_the_field() -> None:
         ("gear_pair.pressure_angle_deg", "gear_pair.pressure_angle_deg"),
         ("gear_pair.wheel_teeth", "wheel_teeth"),
     ]
-    assert "must be a number" in errors[0].message
-    assert str(errors[-1]) == "Wheel teeth z₂: must be at least 1; got 0"
+    assert "必须是数字" in errors[0].message
+    assert str(errors[-1]) == "大齿轮齿数 z₂: 不得小于 1，当前为 0"
     with pytest.raises(FormValidationError) as info:
         build_design(values)
     assert info.value.errors == errors
-    assert "Module m (mm): must be a number" in str(info.value)
+    assert "模数 m (mm): 必须是数字" in str(info.value)
 
 
 def test_errors_of_every_section_are_attributed() -> None:
@@ -125,7 +125,7 @@ def test_unknown_material_is_reported_on_its_own_field() -> None:
     values["wheel_material.name"] = "42CrMo"
     errors = collect_errors(values)
     assert [error.path for error in errors] == ["wheel_material.name"]
-    assert "no fatigue data" in errors[0].message
+    assert "没有材料“42CrMo”的疲劳极限数据" in errors[0].message
 
 
 def test_choices_reject_unknown_values() -> None:
@@ -152,7 +152,7 @@ def test_field_error_falls_back_to_the_model_field_name() -> None:
     assert str(FieldError(None, "qs", "outside the valid range")) == (
         "qs: outside the valid range"
     )
-    assert FieldError("gear_pair.module_mm", "module_mm", "too small").label == "Module m (mm)"
+    assert FieldError("gear_pair.module_mm", "module_mm", "too small").label == "模数 m (mm)"
 
 
 def test_material_choices_cover_named_materials_and_hbw_categories() -> None:

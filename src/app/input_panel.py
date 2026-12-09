@@ -33,6 +33,7 @@ from src.app.parameters import (
     FieldSpec,
     collect_errors,
     design_values,
+    section_key,
 )
 from src.core import StrengthOptions
 from src.data import GearDesignInput, default_design_input
@@ -57,7 +58,7 @@ QLabel[level="error"] {{
 def format_value(value: object) -> str:
     """Text shown in an editor for a plain *value*."""
     if isinstance(value, bool):
-        return str(value)
+        return "是" if value else "否"
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
@@ -92,7 +93,7 @@ class InputPanel(QWidget):
         self._live_errors: tuple[FieldError, ...] = ()
         self._run_errors: tuple[FieldError, ...] = ()
 
-        heading = QLabel("Parameters", self)
+        heading = QLabel("设计参数", self)
         heading.setObjectName("panel-heading")
         self.message_label = QLabel(self)
         self.message_label.setObjectName("form-message")
@@ -100,14 +101,14 @@ class InputPanel(QWidget):
         self.message_label.setWordWrap(True)
         self.message_label.setVisible(False)
 
-        self.calculate_button = QPushButton("Calculate", self)
+        self.calculate_button = QPushButton("计算", self)
         self.calculate_button.setObjectName("calculate-button")
         self.calculate_button.clicked.connect(self.calculate_requested)
         # F5 belongs to the window, so that it also works while the panel is
         # hidden; Return starts a calculation from any editor of the form.
         for key in ("Return", "Enter"):
             QShortcut(QKeySequence(key), self, self.calculate_requested)
-        self.reset_button = QPushButton("Reset to assignment", self)
+        self.reset_button = QPushButton("恢复课程设计默认值", self)
         self.reset_button.setObjectName("reset-button")
         self.reset_button.clicked.connect(self.reset)
 
@@ -141,7 +142,7 @@ class InputPanel(QWidget):
 
     def _build_section(self, section: str, parent: QWidget) -> QWidget:
         box = QGroupBox(section, parent)
-        box.setObjectName(f"section-{section.lower().replace(' ', '-')}")
+        box.setObjectName(f"section-{section_key(section)}")
         form = QFormLayout(box)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         for spec in FIELD_SPECS:

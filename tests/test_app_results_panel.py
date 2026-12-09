@@ -46,42 +46,42 @@ def test_default_result_fills_every_table(qt_app):
     assert not panel.remedies_label.isVisibleTo(panel)
 
     geometry = named_values(panel, "geometry")
-    assert geometry["Teeth z"] == [DEFAULT_GEAR_PAIR.pinion_teeth, DEFAULT_GEAR_PAIR.wheel_teeth]
-    assert geometry["Reference diameter d (mm)"] == [
+    assert geometry["齿数 z"] == [DEFAULT_GEAR_PAIR.pinion_teeth, DEFAULT_GEAR_PAIR.wheel_teeth]
+    assert geometry["分度圆直径 d (mm)"] == [
         result.geometry.pinion.reference_diameter_mm,
         result.geometry.wheel.reference_diameter_mm,
     ]
-    assert geometry["Tip tooth thickness s_a (mm)"] == [
+    assert geometry["齿顶圆齿厚 s_a (mm)"] == [
         result.geometry.pinion.tip_tooth_thickness_mm,
         result.geometry.wheel.tip_tooth_thickness_mm,
     ]
 
     pair = named_values(panel, "pair")
-    assert pair["Working centre distance a′ (mm)"] == [result.geometry.center_distance_mm]
-    assert pair["Contact ratio ε_α"] == [result.geometry.contact_ratio]
+    assert pair["实际中心距 a′ (mm)"] == [result.geometry.center_distance_mm]
+    assert pair["重合度 ε_α"] == [result.geometry.contact_ratio]
 
     forces = named_values(panel, "forces")
-    assert forces["Tangential force F_t (N)"] == [
+    assert forces["切向力 F_t (N)"] == [
         result.forces.reference.tangential_n,
         result.forces.working.tangential_n,
     ]
     torques = named_values(panel, "torque")
-    assert torques["Pinion torque T₁ (N·m)"] == [result.forces.pinion_torque_nmm / 1000.0]
+    assert torques["小齿轮转矩 T₁ (N·m)"] == [result.forces.pinion_torque_nmm / 1000.0]
 
     bending = named_values(panel, "bending")
-    assert bending["Bending stress σ_F (MPa)"] == [
+    assert bending["齿根弯曲应力 σ_F (MPa)"] == [
         result.strength.pinion_bending.stress_mpa,
         result.strength.wheel_bending.stress_mpa,
     ]
-    assert bending["Verdict"] == ["Pass", "Pass"]
+    assert bending["结论"] == ["通过", "通过"]
 
     contact = named_values(panel, "contact")
-    assert contact["Contact stress σ_H (MPa)"] == [result.strength.contact.stress_mpa]
-    assert contact["Governing gear"] == [result.strength.contact.governing_gear]
-    assert contact["Verdict"] == ["Pass"]
+    assert contact["齿面接触应力 σ_H (MPa)"] == [result.strength.contact.stress_mpa]
+    assert contact["控制齿轮（许用应力较小者）"] == [result.strength.contact.governing_gear]
+    assert contact["结论"] == ["通过"]
 
     loads = named_values(panel, "load-factors")
-    assert loads["Dynamic factor K_V"] == [result.strength.load_factors.dynamic]
+    assert loads["动载系数 K_V"] == [result.strength.load_factors.dynamic]
 
 
 def test_numbers_are_shown_with_their_raw_value(qt_app):
@@ -102,7 +102,7 @@ def test_stress_cycles_are_shown_in_scientific_notation(qt_app):
 
     panel.show_result(result)
 
-    cycles = panel.table("bending").item(row_labels(panel, "bending").index("Stress cycles N"), 1)
+    cycles = panel.table("bending").item(row_labels(panel, "bending").index("应力循环次数 N"), 1)
     assert cycles.text() == f"{result.strength.pinion_bending.stress_cycles:.4e}"
     assert cycles.data(USER) == result.strength.pinion_bending.stress_cycles
 
@@ -116,9 +116,9 @@ def test_failed_contact_check_shows_the_verdict_and_remedies(qt_app):
     assert panel.verdict_label.text() == VERDICT_FAIL
     assert panel.verdict_label.property("level") == "fail"
     assert panel.remedies_label.isVisibleTo(panel)
-    assert panel.remedies_label.text().startswith("• Contact fatigue fails")
-    assert named_values(panel, "contact")["Verdict"] == ["Fail"]
-    assert named_values(panel, "bending")["Verdict"] == ["Pass", "Pass"]
+    assert panel.remedies_label.text().startswith("• 齿面接触疲劳强度不足")
+    assert named_values(panel, "contact")["结论"] == ["不通过"]
+    assert named_values(panel, "bending")["结论"] == ["通过", "通过"]
 
 
 def test_failed_bending_check_marks_each_gear(qt_app):
@@ -131,7 +131,7 @@ def test_failed_bending_check_marks_each_gear(qt_app):
 
     panel.show_result(run_design(design))
 
-    assert named_values(panel, "bending")["Verdict"] == ["Fail", "Fail"]
+    assert named_values(panel, "bending")["结论"] == ["不通过", "不通过"]
     remedies = run_design(design).strength.remedies()
     assert panel.remedies_label.text().count("\n") + 1 == len(remedies)
 
@@ -142,7 +142,7 @@ def test_clear_empties_the_tables(qt_app):
 
     panel.clear()
 
-    assert panel.heading_label.text() == "No design calculated"
+    assert panel.heading_label.text() == "尚未计算"
     assert panel.table("geometry").rowCount() == 0
     assert not panel.isEnabled()
 
@@ -152,5 +152,29 @@ def test_show_table_switches_to_the_tab_holding_the_table(qt_app):
 
     panel.show_table("bending")
 
-    assert panel.tabs.tabText(panel.tabs.currentIndex()) == "Bending"
+    assert panel.tabs.tabText(panel.tabs.currentIndex()) == "齿根弯曲疲劳"
     assert panel.table("bending").isVisibleTo(panel.tabs.currentWidget())
+
+
+def test_remedies_are_chinese_and_keep_the_estimates(qt_app):
+    design = replace(
+        default_design_input(),
+        operating_conditions=replace(default_design_input().operating_conditions, power_kw=60.0),
+    )
+    result = run_design(design)
+    panel = ResultsPanel()
+
+    panel.show_result(result)
+
+    lines = panel.remedies_label.text().split("\n")
+    assert len(lines) == len(result.strength.remedies())
+    assert all(line.startswith("• ") for line in lines)
+    contact = result.strength.contact
+    if not contact.satisfied:
+        diameter = result.strength.forces.pitch_diameter_mm
+        grown = diameter * contact.utilisation ** (2.0 / 3.0)
+        assert f"应从 {diameter:.2f} mm 增大到约 {grown:.2f} mm" in lines[0]
+    for item, line in zip(
+        (item for item in result.strength.bending if not item.satisfied), lines[-2:], strict=False
+    ):
+        assert f"σ_F = {item.stress_mpa:.1f} MPa > [σ_F] = {item.allowable_mpa:.1f} MPa" in line

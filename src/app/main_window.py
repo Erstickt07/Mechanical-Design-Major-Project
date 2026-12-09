@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from src.app.design_run import DesignFailure, DesignResult, run_design
 from src.app.design_worker import DesignWorker
 from src.app.input_panel import InputPanel
+from src.app.messages import describe_failure, error_text, translate_message
 from src.app.parameters import FieldError, FormValidationError, build_design
 from src.app.results_panel import ResultsPanel
 from src.core import StrengthOptions, gear_pair_geometry
@@ -45,8 +46,8 @@ SPEED_CHOICES = (
 )
 
 #: Titles of the central tabs.
-DRAWING_TAB = "Drawing & simulation"
-RESULTS_TAB = "Results"
+DRAWING_TAB = "齿轮啮合演示"
+RESULTS_TAB = "计算结果"
 
 
 def default_layout() -> MeshingLayout:
@@ -69,7 +70,7 @@ class MainWindow(QMainWindow):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Spur Gear Pair")
+        self.setWindowTitle("直齿轮副设计")
         self.resize(1280, 800)
         if design is None:
             design = default_design_input()
@@ -88,7 +89,7 @@ class MainWindow(QMainWindow):
         self.input_panel = InputPanel(design, options, self)
         self.input_panel.calculate_requested.connect(self.calculate)
         self.input_panel.reset_button.clicked.connect(self.calculate)
-        self.dock = QDockWidget("Parameters", self)
+        self.dock = QDockWidget("设计参数", self)
         self.dock.setObjectName("parameters-dock")
         self.dock.setWidget(self.input_panel)
         self.input_panel.setMaximumWidth(400)
@@ -131,7 +132,7 @@ class MainWindow(QMainWindow):
         self.drawing_error_label.setWordWrap(True)
         self.drawing_error_label.setVisible(False)
         self.canvas = GearDrawingCanvas(layout, parent=page)
-        self.canvas.setToolTip("Mouse wheel: zoom about the pointer")
+        self.canvas.setToolTip("鼠标滚轮：以指针位置为中心缩放")
         self._layout = layout
         page_layout.addWidget(self.drawing_error_label)
         page_layout.addWidget(self.canvas, stretch=1)
@@ -146,9 +147,9 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         column.addLayout(row)
 
-        self.play_button = QPushButton("Play", controls)
+        self.play_button = QPushButton("播放", controls)
         self.play_button.clicked.connect(self.toggle_animation)
-        self.reset_button = QPushButton("Reset", controls)
+        self.reset_button = QPushButton("复位", controls)
         self.reset_button.clicked.connect(self.reset_animation)
 
         self.speed_combo = QComboBox(controls)
@@ -160,26 +161,26 @@ class MainWindow(QMainWindow):
         row.addWidget(self.play_button)
         row.addWidget(self.reset_button)
         row.addStretch(1)
-        row.addWidget(QLabel("Speed", controls))
+        row.addWidget(QLabel("速度", controls))
         row.addWidget(self.speed_combo)
         # The view controls take a second row, so the window keeps its
         # minimum width.
         view_row = QHBoxLayout()
         column.addLayout(view_row)
-        self.zoom_in_button = QPushButton("Zoom in", controls)
+        self.zoom_in_button = QPushButton("放大", controls)
         self.zoom_in_button.setObjectName("zoom-in-button")
         self.zoom_in_button.clicked.connect(
             lambda: self.zoom_drawing(1.0 / GearDrawingCanvas.ZOOM_STEP)
         )
-        self.zoom_out_button = QPushButton("Zoom out", controls)
+        self.zoom_out_button = QPushButton("缩小", controls)
         self.zoom_out_button.setObjectName("zoom-out-button")
         self.zoom_out_button.clicked.connect(
             lambda: self.zoom_drawing(GearDrawingCanvas.ZOOM_STEP)
         )
-        self.view_button = QPushButton("Reset view", controls)
+        self.view_button = QPushButton("复位视图", controls)
         self.view_button.setObjectName("view-reset-button")
         self.view_button.clicked.connect(self.canvas.reset_view)
-        self.view_hint_label = QLabel("Mouse wheel: zoom about the pointer", controls)
+        self.view_hint_label = QLabel("鼠标滚轮：以指针位置为中心缩放", controls)
         # The hint may be clipped on a narrow window; it must not set the
         # minimum width of the window.
         self.view_hint_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -198,32 +199,32 @@ class MainWindow(QMainWindow):
 
     def _build_menus(self) -> None:
         """Add the File, Design and View menus."""
-        file_menu = self.menuBar().addMenu("&File")
-        exit_action = file_menu.addAction("E&xit")
+        file_menu = self.menuBar().addMenu("文件(&F)")
+        exit_action = file_menu.addAction("退出(&X)")
         exit_action.setShortcut(QKeySequence("Ctrl+Q"))
         exit_action.triggered.connect(self.close)
 
-        design_menu = self.menuBar().addMenu("&Design")
-        self.calculate_action = design_menu.addAction("&Calculate")
+        design_menu = self.menuBar().addMenu("设计(&D)")
+        self.calculate_action = design_menu.addAction("计算(&C)")
         self.calculate_action.setObjectName("calculate-action")
         self.calculate_action.setShortcut(QKeySequence("F5"))
         self.calculate_action.triggered.connect(self.calculate)
-        self.reset_action = design_menu.addAction("&Reset to assignment defaults")
+        self.reset_action = design_menu.addAction("恢复课程设计默认值(&R)")
         self.reset_action.setShortcut(QKeySequence("Ctrl+R"))
         self.reset_action.triggered.connect(self.reset_to_assignment)
 
-        view_menu = self.menuBar().addMenu("&View")
-        self.parameters_action = view_menu.addAction("&Parameter panel")
+        view_menu = self.menuBar().addMenu("视图(&V)")
+        self.parameters_action = view_menu.addAction("参数面板(&P)")
         self.parameters_action.setCheckable(True)
         self.parameters_action.setChecked(True)
         self.parameters_action.setShortcut(QKeySequence("Alt+P"))
         self.parameters_action.toggled.connect(self.dock.setVisible)
         self.dock.visibilityChanged.connect(self.parameters_action.setChecked)
         view_menu.addSeparator()
-        self.drawing_action = view_menu.addAction("&Drawing and simulation")
+        self.drawing_action = view_menu.addAction("齿轮啮合演示(&D)")
         self.drawing_action.setCheckable(True)
         self.drawing_action.setShortcut(QKeySequence("Ctrl+1"))
-        self.results_action = view_menu.addAction("&Results")
+        self.results_action = view_menu.addAction("计算结果(&R)")
         self.results_action.setCheckable(True)
         self.results_action.setShortcut(QKeySequence("Ctrl+2"))
         for index, action in enumerate((self.drawing_action, self.results_action)):
@@ -274,7 +275,7 @@ class MainWindow(QMainWindow):
 
     def _show_busy(self) -> None:
         self.calculate_action.setEnabled(False)
-        self.statusBar().showMessage("Calculating the design…")
+        self.statusBar().showMessage("正在计算…")
 
     def _on_run_done(self, outcome: object) -> None:
         """Show the *outcome* of the current run unless a newer one is waiting."""
@@ -307,7 +308,8 @@ class MainWindow(QMainWindow):
             self.input_panel.set_run_errors(error.errors)
             paths = {failed.path for failed in error.errors if failed.path}
         elif isinstance(error, DesignFailure) and error.field_path:
-            self.input_panel.set_run_errors((FieldError(error.field_path, "", str(error.error)),))
+            message = translate_message(error_text(error.error))
+            self.input_panel.set_run_errors((FieldError(error.field_path, "", message),))
             paths = {error.field_path}
         else:
             paths = set()
@@ -316,7 +318,12 @@ class MainWindow(QMainWindow):
             self.input_panel.setFocus()
             return
         self.result = None
-        self.results_panel.show_failure(str(error))
+        message = (
+            describe_failure(error)
+            if isinstance(error, DesignFailure)
+            else translate_message(error_text(error))
+        )
+        self.results_panel.show_failure(message)
         self.show_results()
         self._show_status()
 
@@ -326,7 +333,7 @@ class MainWindow(QMainWindow):
         self.results_panel.show_result(result)
         if result.layout is None:
             self.drawing_error_label.setText(
-                f"The pair could not be drawn: {result.drawing_error}"
+                f"无法绘制该齿轮副：{result.drawing_error}"
             )
             self.drawing_error_label.setVisible(True)
         else:
@@ -384,13 +391,13 @@ class MainWindow(QMainWindow):
             return
         self._last_tick_s = time.perf_counter()
         self.timer.start()
-        self.play_button.setText("Pause")
+        self.play_button.setText("暂停")
 
     def pause(self) -> None:
         """Stop the animation and leave the pair where it is."""
         self.timer.stop()
         self._last_tick_s = None
-        self.play_button.setText("Play")
+        self.play_button.setText("播放")
 
     def reset_animation(self) -> None:
         """Stop the animation and return the pinion to its drawing pose."""
@@ -426,10 +433,10 @@ class MainWindow(QMainWindow):
         report = self.result.strength if self.result is not None else None
         verdict = ""
         if report is not None:
-            verdict = "    Checks pass" if report.satisfied else "    A fatigue check fails"
+            verdict = "    疲劳校核通过" if report.satisfied else "    疲劳校核不通过"
         self.statusBar().showMessage(
-            f"Centre distance a′ = {self._layout.center_distance_mm:.3f} mm"
-            f"    Pinion rotation θ₁ = {self.motion.pinion_rotation_deg:6.1f}°{verdict}"
+            f"中心距 a′ = {self._layout.center_distance_mm:.3f} mm"
+            f"    小齿轮转角 θ₁ = {self.motion.pinion_rotation_deg:6.1f}°{verdict}"
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
