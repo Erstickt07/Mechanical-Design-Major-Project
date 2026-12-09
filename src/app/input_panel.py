@@ -234,7 +234,13 @@ class InputPanel(QWidget):
     @staticmethod
     def _write(editor: QWidget, value: object) -> None:
         if isinstance(editor, QComboBox):
-            editor.setCurrentIndex(max(editor.findData(value), 0))
+            index = editor.findData(value)
+            if index < 0:
+                # A value outside the choices (a design from a script) is
+                # shown as it is, so nothing is changed behind the user's back.
+                editor.addItem(format_value(value), value)
+                index = editor.count() - 1
+            editor.setCurrentIndex(index)
         elif isinstance(editor, QCheckBox):
             editor.setChecked(bool(value))
         else:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -85,6 +87,34 @@ def test_choices_and_checkboxes_round_trip(qt_app) -> None:
     panel.set_design(default_design_input())
     assert combo.currentData() == "uniform"
     assert not check.isChecked()
+
+
+def test_material_and_heat_treatment_are_chosen_from_lists(qt_app) -> None:
+    panel = make_panel(qt_app)
+    material = panel.editor("pinion_material.name")
+    treatment = panel.editor("pinion_material.heat_treatment")
+    assert isinstance(material, QComboBox) and isinstance(treatment, QComboBox)
+    material.setCurrentIndex(material.findData("V_alloy_steel"))
+    treatment.setCurrentIndex(treatment.findData("氮化"))
+    panel.set_text("pinion_material.hardness_hbs", "300")
+    assert panel.error_text() == ""
+    design, _ = build_design(panel.values())
+    assert design.pinion_material.name == "V_alloy_steel"
+    assert design.pinion_material.heat_treatment == "氮化"
+    assert design.pinion_material.hardness_hbs == pytest.approx(300.0)
+    assert isinstance(panel.editor("pinion_material.hardness_hbs"), QLineEdit)
+
+
+def test_a_value_outside_the_choices_is_kept_as_entered(qt_app) -> None:
+    panel = make_panel(qt_app)
+    design = default_design_input()
+    design = replace(
+        design, wheel_material=replace(design.wheel_material, name="42CrMo")
+    )
+    panel.set_design(design)
+    material = panel.editor("wheel_material.name")
+    assert panel.values()["wheel_material.name"] == "42CrMo"
+    assert "42CrMo" in material.itemText(material.currentIndex())
 
 
 def test_run_errors_are_shown_until_the_form_is_edited(qt_app) -> None:

@@ -16,6 +16,7 @@ from dataclasses import dataclass, replace
 
 from src.core import StrengthOptions
 from src.data import (
+    FATIGUE_LIMIT_DATABASE,
     GearDesignInput,
     GearMaterial,
     GearPairParameters,
@@ -24,9 +25,11 @@ from src.data import (
     application_factor,
     default_design_input,
     fatigue_limits,
+    material_strength_data,
 )
 from src.data.tables import (
     APPLICATION_FACTORS,
+    MATERIAL_STRENGTH_TABLE,
     MAX_PRECISION_GRADE,
     MIN_PRECISION_GRADE,
     SUPPORT_ARRANGEMENTS,
@@ -43,7 +46,47 @@ __all__ = [
     "build_design",
     "collect_errors",
     "design_values",
+    "material_choices",
+    "HEAT_TREATMENTS",
 ]
+
+#: Heat treatments offered for a gear material.  The choice is recorded with
+#: the material; the strength check reads the hardness, not the treatment.
+HEAT_TREATMENTS: tuple[str, ...] = (
+    "退火",
+    "正火",
+    "调质",
+    "淬火",
+    "表面淬火",
+    "渗碳淬火",
+    "氮化",
+    "碳氮共渗",
+)
+
+
+def material_choices() -> tuple[tuple[str, str], ...]:
+    """Return the ``(label, name)`` choices of a material field.
+
+    The named materials of table 10-1 come first, then every category of
+    appendix A.7 whose hardness is given in HBW: the form asks for HBS, so
+    the case-hardened and nitrided categories (HV1) are not offered.
+    """
+    named = tuple(
+        (
+            f"{row.name} ({row.heat_treatment}, {row.hardness_hbs:g} HBS)",
+            row.name,
+        )
+        for row in MATERIAL_STRENGTH_TABLE
+    )
+    categories = tuple(
+        (
+            f"{key} ({category.hardness_min:g}–{category.hardness_max:g} HBW)",
+            key,
+        )
+        for key, category in FATIGUE_LIMIT_DATABASE.items()
+        if category.unit == "HBW"
+    )
+    return named + categories
 
 #: Human-readable labels of the load conditions of table 10-2.
 LOAD_CONDITION_LABELS: dict[str, str] = {
@@ -82,8 +125,14 @@ def _operating(path: str, label: str, kind: type = float) -> FieldSpec:
     return FieldSpec(f"operating_conditions.{path}", label, "Operating conditions", kind)
 
 
-def _material(gear: str, path: str, label: str, kind: type) -> FieldSpec:
-    return FieldSpec(f"{gear}_material.{path}", label, f"{gear.capitalize()} material", kind)
+def _material(gear: str, path: str, label: str, kind: type, choices=None) -> FieldSpec:
+    return FieldSpec(
+        f"{gear}_material.{path}",
+        label,
+        f"{gear.capitalize()} material",
+        kind,
+        choices=tuple(choices) if choices is not None else None,
+    )
 
 
 def _option(path: str, label: str, kind: type, choices=None) -> FieldSpec:
@@ -122,11 +171,23 @@ FIELD_SPECS: tuple[FieldSpec, ...] = (
     _operating("life_years", "Design life (years)"),
     _operating("working_days_per_year", "Working days per year", int),
     _operating("hours_per_day", "Hours per day"),
-    _material("pinion", "name", "Name", str),
-    _material("pinion", "heat_treatment", "Heat treatment", str),
+    _material("pinion", "name", "Name", str, material_choices()),
+    _material(
+        "pinion",
+        "heat_treatment",
+        "Heat treatment",
+        str,
+        [(treatment, treatment) for treatment in HEAT_TREATMENTS],
+    ),
     _material("pinion", "hardness_hbs", "Hardness (HBS)", float),
-    _material("wheel", "name", "Name", str),
-    _material("wheel", "heat_treatment", "Heat treatment", str),
+    _material("wheel", "name", "Name", str, material_choices()),
+    _material(
+        "wheel",
+        "heat_treatment",
+        "Heat treatment",
+        str,
+        [(treatment, treatment) for treatment in HEAT_TREATMENTS],
+    ),
     _material("wheel", "hardness_hbs", "Hardness (HBS)", float),
     _option("precision_grade", "Precision grade", int),
     _option(
@@ -251,6 +312,23 @@ def _parse(spec: FieldSpec, raw: object) -> object:
     return number
 
 
+def _check_hardness_range(name: str, hardness: float) -> None:
+    """Reject a hardness outside the recommended range of the material.
+
+    The database extrapolates its lines beyond that range; a value far
+    outside is more likely a wrong number than a deliberate extrapolation.
+    """
+    row = material_strength_data(name, hardness)
+    category = FATIGUE_LIMIT_DATABASE[row.material_key]
+    if not category.hardness_min <= hardness <= category.hardness_max:
+        raise ValidationError(
+            "hardness_hbs",
+            f"{hardness:g} HBS is outside the recommended range "
+            f"{category.hardness_min:g}–{category.hardness_max:g} {category.unit} "
+            f"of {name}",
+        )
+
+
 def _build_once(values: Mapping[str, object]) -> tuple[GearDesignInput, StrengthOptions]:
     parsed = {spec.path: _parse(spec, values[spec.path]) for spec in FIELD_SPECS}
 
@@ -270,6 +348,7 @@ def _build_once(values: Mapping[str, object]) -> tuple[GearDesignInput, Strength
             # The strength check reads the limits from appendix A.7; keep the
             # material record consistent with the values that check will use.
             contact_limit, bending_limit = fatigue_limits(str(name), float(hardness))
+            _check_hardness_range(str(name), float(hardness))
         except ValidationError as exc:
             # The lookup names the material ``"material"``; the form field is the name.
             field = "name" if exc.field == "material" else exc.field

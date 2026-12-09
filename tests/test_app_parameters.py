@@ -8,6 +8,7 @@ import pytest
 
 from src.app.parameters import (
     FIELD_SPECS,
+    HEAT_TREATMENTS,
     LOAD_CONDITION_LABELS,
     PATHS,
     SECTIONS,
@@ -16,6 +17,7 @@ from src.app.parameters import (
     build_design,
     collect_errors,
     design_values,
+    material_choices,
     path_for_field,
 )
 from src.core import StrengthOptions, strength_check
@@ -151,3 +153,35 @@ def test_field_error_falls_back_to_the_model_field_name() -> None:
         "qs: outside the valid range"
     )
     assert FieldError("gear_pair.module_mm", "module_mm", "too small").label == "Module m (mm)"
+
+
+def test_material_choices_cover_named_materials_and_hbw_categories() -> None:
+    choices = material_choices()
+    names = [name for _, name in choices]
+    assert names[:2] == ["40Cr", "45"]
+    assert "V_alloy_steel" in names
+    # HV1 categories do not fit the HBS field of the form.
+    assert "IF_induction_flame" not in names
+    assert len(set(names)) == len(names)
+    for name in names:
+        design, _ = build_design(
+            design_values(default_design_input(), StrengthOptions())
+            | {"pinion_material.name": name, "pinion_material.hardness_hbs": 200.0}
+        )
+        assert design.pinion_material.name == name
+    assert set(HEAT_TREATMENTS) >= {"调质", "正火"}
+    assert default_design_input().pinion_material.heat_treatment in HEAT_TREATMENTS
+
+
+def test_hardness_outside_the_material_range_is_reported() -> None:
+    values = design_values(default_design_input())
+    # 45 is a carbon steel (115–250 HBW); its limits come from that line.
+    values["wheel_material.hardness_hbs"] = 300.0
+    errors = collect_errors(values)
+    assert [error.path for error in errors] == ["wheel_material.hardness_hbs"]
+    assert "115–250" in errors[0].message
+    values["wheel_material.hardness_hbs"] = 200.0
+    design, _ = build_design(values)
+    assert design.wheel_material.contact_fatigue_limit_mpa == pytest.approx(
+        fatigue_limits("V_carbon_steel", 200.0)[0]
+    )
