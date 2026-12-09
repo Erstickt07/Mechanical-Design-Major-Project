@@ -415,6 +415,18 @@ def test_main_exports_the_assignment_without_a_window(qt_app, plain_dir) -> None
     assert (plain_dir / "drawing.png").read_bytes().startswith(b"\x89PNG")
 
 
+def test_main_reports_a_failed_assignment_on_stderr(monkeypatch, capsys, plain_dir) -> None:
+    from src import main as entry
+
+    def fail(*args, **kwargs):
+        raise DesignFailure("geometry", ValidationError("module_mm", "must be greater than 0"))
+
+    monkeypatch.setattr(entry, "run_design", fail)
+    assert entry.main(["--export", str(plain_dir)]) == 1
+    assert "几何计算失败" in capsys.readouterr().err
+    assert list(plain_dir.iterdir()) == []
+
+
 def test_main_rejects_an_unknown_option(capsys) -> None:
     from src import main as entry
 

@@ -360,6 +360,31 @@ def test_pointed_tip_is_rejected() -> None:
     assert "pointed" in excinfo.value.message
 
 
+def test_tip_inside_base_circle_is_rejected() -> None:
+    pair = GearPairParameters(
+        module_mm=2.0,
+        pinion_teeth=16,
+        wheel_teeth=20,
+        pressure_angle_deg=20.0,
+        pinion_profile_shift=-1.0,
+        wheel_profile_shift=1.0,
+        pinion_face_width_mm=20.0,
+        wheel_face_width_mm=20.0,
+        addendum_coefficient=0.5,
+    )
+    with pytest.raises(ValidationError) as excinfo:
+        gear_pair_geometry(pair)
+    assert excinfo.value.field == "pinion_profile_shift"
+    assert "base circle" in excinfo.value.message
+
+
+def test_inverse_involute_reports_a_stalled_iteration(monkeypatch) -> None:
+    monkeypatch.setattr("src.core.geometry.MAX_PRESSURE_ANGLE_ITERATIONS", 0)
+    with pytest.raises(ValidationError) as excinfo:
+        inverse_involute(0.1)
+    assert "did not converge" in excinfo.value.message
+
+
 def test_geometry_rejects_non_pair_and_is_immutable() -> None:
     with pytest.raises(ValidationError):
         gear_pair_geometry(None)  # type: ignore[arg-type]

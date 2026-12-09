@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Add the user manual (`docs/manual/用户手册.md`): installation, every parameter, the worked assignment, export, re-run examples and limitations (#12).
+- Add the defense outline (`docs/defense/答辩提纲.md`): the principle behind each result, the presentation script, expected questions and a formula sheet (#12).
+- Add tests for the worker-thread failure path, the CLI export failure path, the tip-inside-base-circle guard and a stalled inverse-involute iteration (#11).
+- Report line coverage in CI and fail the build below 90 %; cancel superseded runs and cap the job at 15 minutes (#11).
+- Correct the design-result tables in both READMEs (x = +0.502/+0.503, bending 103.64/104.71 MPa, contact 489.03 ≤ 496.01 MPa) and update the status section (#11, #12).
 - Export the result tables to CSV (one value per row, UTF-8 with a byte-order mark, 10 significant digits) and the meshing drawing to a 200 dpi PNG, from the File menu (Ctrl+E, Ctrl+Shift+E) or without a window via `python -m src.main --export DIR` (#10).
 - Add the PyInstaller spec `packaging/gear-design.spec` that builds the stand-alone `GearDesign.exe` (#10).
 - Show the two face widths as separate rows of the meshing parameter table, so that the wheel face width is displayed and exported (#10).
