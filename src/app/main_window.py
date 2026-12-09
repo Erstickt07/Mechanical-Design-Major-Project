@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.app.design_run import DesignFailure, DesignResult, run_design
+from src.app.design_worker import DesignWorker
 from src.app.input_panel import InputPanel
 from src.app.parameters import FieldError, FormValidationError, build_design
 from src.app.results_panel import ResultsPanel
@@ -107,6 +108,8 @@ class MainWindow(QMainWindow):
 
         self.result: DesignResult | None = None
         self.motion = MeshingMotion(self._initial_layout)
+        self._worker: DesignWorker | None = None
+        self._pending_run: tuple[GearDesignInput, StrengthOptions | None] | None = None
         if self._initial_result is not None:
             self._set_result(self._initial_result)
         else:
@@ -193,17 +196,68 @@ class MainWindow(QMainWindow):
     # -- calculation ------------------------------------------------------
 
     def calculate(self) -> None:
-        """Read the form and show the design it describes."""
+        """Read the form and calculate the design it describes.
+
+        The run itself takes about a tenth of a second, nearly all of it
+        in the tooth profiles of the drawing, so it goes to a worker
+        thread.  While a run is in progress a new request replaces the
+        waiting one and the result of the run is dropped when it is no
+        longer wanted.
+        """
         if self.input_panel.invalid_paths():
             return
         self.input_panel.set_run_errors(())
         try:
             design, options = build_design(self.input_panel.values())
-            result = run_design(design, options)
-        except Exception as exc:  # the model and the kernel raise ValidationError
+        except Exception as exc:  # the model raises ValidationError
             self.show_failure(exc)
             return
-        self._set_result(result)
+        self.calculate_in_background(design, options)
+
+    def calculate_in_background(
+        self, design: GearDesignInput, options: StrengthOptions | None = None
+    ) -> None:
+        """Show the design described by *design* and *options* once it is calculated."""
+        self._pending_run = (design, options)
+        if self._worker is not None:
+            self._show_busy()
+            return
+        pending, self._pending_run = self._pending_run, None
+        self._show_busy()
+        worker = DesignWorker(pending[0], pending[1], self)
+        worker.done.connect(self._on_run_done)
+        worker.finished.connect(self._on_run_finished)
+        self._worker = worker
+        worker.start()
+
+    @property
+    def is_calculating(self) -> bool:
+        """Whether a design is being calculated or is waiting for a free worker."""
+        return self._worker is not None or self._pending_run is not None
+
+    def _show_busy(self) -> None:
+        self.calculate_action.setEnabled(False)
+        self.statusBar().showMessage("Calculating the design…")
+
+    def _on_run_done(self, outcome: object) -> None:
+        """Show the *outcome* of the current run unless a newer one is waiting."""
+        if self.sender() is self._worker and self._pending_run is None:
+            if isinstance(outcome, DesignResult):
+                self._set_result(outcome)
+            else:
+                self.show_failure(outcome)
+
+    def _on_run_finished(self) -> None:
+        """Forget the thread that ended and start the run that is waiting, if any."""
+        worker = self.sender()
+        if worker is self._worker:
+            self._worker = None
+        worker.deleteLater()
+        if self._pending_run is not None:
+            self.calculate_in_background(*self._pending_run)
+        else:
+            self.calculate_action.setEnabled(True)
+            self._show_status()
 
     def reset_to_assignment(self) -> None:
         """Return every parameter to the assignment values and recalculate."""
@@ -248,7 +302,7 @@ class MainWindow(QMainWindow):
             self.motion = MeshingMotion(result.layout, speed=speed)
             self.motion.advance(angle / self.motion.angular_speed_rad_s)
             self._last_tick_s = None
-            if self.is_animating:
+            if self.is_animating or abs(angle) > 1e-12:
                 self._render_frame()
         self._show_status()
 
@@ -343,6 +397,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         self.pause()
+        self._pending_run = None
+        if self._worker is not None:
+            self._worker.wait()
         super().closeEvent(event)
 
 

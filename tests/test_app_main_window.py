@@ -33,6 +33,16 @@ def status(window) -> str:
     return window.statusBar().currentMessage()
 
 
+def settle(qt_app, window) -> None:
+    """Process events until no design is being calculated."""
+    deadline = time.perf_counter() + 20.0
+    while window.is_calculating and time.perf_counter() < deadline:
+        qt_app.processEvents()
+        time.sleep(0.002)
+    qt_app.processEvents()
+    assert not window.is_calculating
+
+
 # -- layout ---------------------------------------------------------------
 
 
@@ -106,6 +116,7 @@ def test_calculate_shows_the_edited_design(qt_app) -> None:
     window.input_panel.set_text("gear_pair.wheel_teeth", "100")
 
     window.calculate()
+    settle(qt_app, window)
 
     assert window.result.design.gear_pair.wheel_teeth == 100
     assert window.canvas.layout.wheel.geometry.teeth == 100
@@ -129,6 +140,7 @@ def test_calculate_key_works_while_the_parameter_panel_is_hidden(qt_app) -> None
     window.input_panel.set_text("gear_pair.wheel_teeth", "101")
 
     QTest.keyClick(window, Qt.Key.Key_F5)
+    settle(qt_app, window)
 
     assert window.result.design.gear_pair.wheel_teeth == 101
 
@@ -209,8 +221,10 @@ def test_reset_to_assignment_restores_the_values_and_the_result(qt_app) -> None:
     window = MainWindow(edited_design(wheel_teeth=100))
     window.input_panel.set_text("gear_pair.module_mm", "3")
     window.calculate()
+    settle(qt_app, window)
 
     window.reset_to_assignment()
+    settle(qt_app, window)
 
     assert window.input_panel.values()["gear_pair.module_mm"] == "2"
     assert window.result.design.gear_pair == DEFAULT_GEAR_PAIR
@@ -284,14 +298,108 @@ def test_a_new_design_keeps_the_animation_settings(qt_app) -> None:
     window.play()
     window._last_tick_s = time.perf_counter() - 0.2
     window._on_frame()
+    window.pause()
     angle = window.motion.pinion_rotation_rad
     window.input_panel.set_text("gear_pair.wheel_teeth", "100")
 
     window.calculate()
+    settle(qt_app, window)
 
     assert window.motion.speed == pytest.approx(2.0)
     assert window.motion.pinion_rotation_rad == pytest.approx(angle, abs=1e-6)
-    assert window.is_animating
+    assert window.layout.pinion.rotation_rad == pytest.approx(angle, abs=1e-6)
+    assert not window.is_animating
+
+
+def test_a_new_design_does_not_stop_a_running_animation(qt_app) -> None:
+    window = MainWindow()
+    window.play()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+
+    window.calculate()
+    settle(qt_app, window)
+    window.pause()
+
+    assert window.layout.wheel.geometry.teeth == 100
+    assert window.layout.pinion.rotation_rad == pytest.approx(window.motion.pinion_rotation_rad)
+
+
+# -- background calculation ------------------------------------------------
+
+
+def test_a_run_does_not_block_the_window(qt_app, monkeypatch) -> None:
+    import src.app.design_worker as worker_module
+
+    real_run = worker_module.run_design
+    ticks = []
+
+    def slow_run(design, options=None, **kwargs):
+        time.sleep(0.3)
+        return real_run(design, options, **kwargs)
+
+    monkeypatch.setattr(worker_module, "run_design", slow_run)
+    window = MainWindow()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+    QTimer.singleShot(0, lambda: ticks.append(1))
+
+    window.calculate()
+    qt_app.processEvents()
+
+    assert ticks, "the event loop ran while the design was being calculated"
+    assert window.is_calculating
+    assert not window.calculate_action.isEnabled()
+    assert "Calculating" in status(window)
+    assert window.result.design.gear_pair.wheel_teeth == 109
+    settle(qt_app, window)
+    assert window.result.design.gear_pair.wheel_teeth == 100
+    assert window.calculate_action.isEnabled()
+    assert "Checks pass" in status(window)
+
+
+def test_requests_made_while_a_run_is_busy_are_coalesced(qt_app, monkeypatch) -> None:
+    import src.app.design_worker as worker_module
+
+    real_run = worker_module.run_design
+    runs = []
+
+    def counting_run(design, options=None, **kwargs):
+        runs.append(design.gear_pair.wheel_teeth)
+        time.sleep(0.05)
+        return real_run(design, options, **kwargs)
+
+    monkeypatch.setattr(worker_module, "run_design", counting_run)
+    window = MainWindow()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+    window.calculate()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "101")
+    window.calculate()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "102")
+    window.calculate()
+    settle(qt_app, window)
+
+    assert runs == [100, 102], "the first run finishes, the middle one is skipped"
+    assert window.result.design.gear_pair.wheel_teeth == 102
+
+
+def test_closing_the_window_waits_for_the_run(qt_app, monkeypatch) -> None:
+    import src.app.design_worker as worker_module
+
+    real_run = worker_module.run_design
+
+    def slow_run(design, options=None, **kwargs):
+        time.sleep(0.3)
+        return real_run(design, options, **kwargs)
+
+    monkeypatch.setattr(worker_module, "run_design", slow_run)
+    window = MainWindow()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+    window.calculate()
+    qt_app.processEvents()
+
+    window.close()
+    qt_app.processEvents()
+
+    assert window._worker is None
 
 
 def test_main_starts_and_quits(qt_app) -> None:
