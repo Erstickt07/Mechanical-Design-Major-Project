@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Deliver the final LaTeX report v0.5: add the M7 build record (tests, coverage gate, manual and defense notes), record 423 tests and 98.6 % line coverage, and mark the post-milestone enhancements separately (#23).
+- Update the READMEs, user manual and defense notes to the v0.5 final report and the completed M1–M7 status (#23).
 - Add the user manual (`docs/manual/用户手册.md`): installation, every parameter, the worked assignment, export, re-run examples and limitations (#12).
 - Add the defense outline (`docs/defense/答辩提纲.md`): the principle behind each result, the presentation script, expected questions and a formula sheet (#12).
 - Add tests for the worker-thread failure path, the CLI export failure path, the tip-inside-base-circle guard and a stalled inverse-involute iteration (#11).
