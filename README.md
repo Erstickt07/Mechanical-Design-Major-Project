@@ -54,25 +54,31 @@ pip install -r requirements.txt
 python -m src.main
 ```
 
-The window shows the parameter form on the left and two tabs: *Drawing &
-simulation* and *Results*.  It opens with the assignment pair already
-calculated.
+The window is in Chinese.  It shows the parameter form (设计参数) on the
+left and two tabs: 齿轮啮合演示 (drawing and simulation) and 计算结果
+(results).  It opens with the assignment pair already calculated.
 
-- **Parameters** – one editor per input value, grouped by section.  Every
-  edit is checked against the data model; a value that breaks a rule marks
-  its editor with the reason, and *Calculate* stays disabled until the form
-  is valid.  *Reset to assignment* (Ctrl+R) returns to the assignment values.
-- **Calculate** (F5 or the button) runs the geometry, the tooth forces, the
+- **设计参数** – one editor per input value, grouped by section.  The
+  material and the heat treatment are chosen from lists; the hardness is
+  entered freely, and a hardness outside the recommended range of the chosen
+  material is reported at the field.  Every edit is checked against the data
+  model; a value that breaks a rule marks its editor with the reason, and
+  *计算* (calculate) stays disabled until the form is valid.
+  *恢复课程设计默认值* (Ctrl+R) returns to the assignment values.
+- **计算** (F5 or the button) runs the geometry, the tooth forces, the
   bending and contact fatigue checks and the drawing, in a worker thread so
   that the window keeps responding.  A failure that belongs to one input
   value is shown at that field; any other failure is described on the
   results page.
-- **Drawing & simulation** – *Play* starts the mesh animation, *Pause*
-  stops it where it is, *Reset* returns the pinion to its drawing pose, and
-  the *Speed* box scales the animation relative to real time.  The pinion
-  turns counter-clockwise once every four seconds at 1×; the wheel turns
-  clockwise at the tooth ratio `z₁ / z₂`.
-- **Results** – tables of each gear, the pair, the forces, the torques, the
+- **齿轮啮合演示** – *播放* starts the mesh animation, *暂停* stops it where
+  it is, *复位* returns the pinion to its drawing pose, and the *速度* box
+  scales the animation relative to real time.  The pinion turns
+  counter-clockwise once every four seconds at 1×; the wheel turns clockwise
+  at the tooth ratio `z₁ / z₂`.  The drawing can be enlarged freely: the
+  mouse wheel zooms about the pointer, and *放大* / *缩小* / *复位视图* zoom
+  the view in steps or return to the complete pair.  The view is kept while
+  the gears turn; a new design starts from the complete view.
+- **计算结果** – tables of each gear, the pair, the forces, the torques, the
   two fatigue checks and the load factors.  A banner states whether both
   checks pass and lists what to change when one fails.
 - **View** menu – show or hide the parameter panel (Alt+P) and switch
