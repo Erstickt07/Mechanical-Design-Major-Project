@@ -946,7 +946,12 @@ def material_strength_data(
     material: GearMaterial | str,
     hardness_hbs: float | None = None,
 ) -> MaterialStrengthData:
-    """Return the fatigue-data row for a named material or database key."""
+    """Return the fatigue-data row for a named material or database key.
+
+    A named row (table 10-1) is returned when the hardness matches it.  At any
+    other hardness the named material falls back to the lines of its database
+    category, exactly as a category key such as ``"V_alloy_steel"`` does.
+    """
     if isinstance(material, GearMaterial):
         name = material.name
         target_hardness = material.hardness_hbs if hardness_hbs is None else hardness_hbs
@@ -967,27 +972,49 @@ def material_strength_data(
         for row in candidates:
             if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
                 return row
+        # The named rows are assignments of a database category (40Cr is an
+        # alloy steel): another hardness uses the lines of that category.
+        category_keys = {row.material_key for row in candidates}
+        if len(category_keys) == 1:
+            key = category_keys.pop()
+            if key in FATIGUE_LIMIT_DATABASE:
+                return _category_row(key, hardness_value)
         expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
         raise ValidationError(
             "hardness_hbs",
             f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
         )
 
-    key = MATERIAL_KEY_ALIASES.get(normalized, normalized)
-    if key not in FATIGUE_LIMIT_DATABASE:
+    key = _database_key(normalized)
+    if key is None:
         raise ValidationError(
             "material",
             f"no fatigue data for {name!r}; known materials: "
-            + ", ".join(sorted(MATERIAL_KEY_ALIASES)),
+            + ", ".join(sorted(MATERIAL_KEY_ALIASES))
+            + ", "
+            + ", ".join(FATIGUE_LIMIT_DATABASE),
         )
     if target_hardness is None:
         raise ValidationError("hardness_hbs", "is required for this material")
     hardness_value = positive("hardness_hbs", target_hardness)
+    return _category_row(key, hardness_value)
+
+
+def _database_key(normalized: str) -> str | None:
+    """Return the database key a normalized *name* stands for, if any."""
+    key = MATERIAL_KEY_ALIASES.get(normalized, normalized)
+    # The keys are mixed case (``V_alloy_steel``); accept any spelling.
+    matches = [candidate for candidate in FATIGUE_LIMIT_DATABASE if candidate.upper() == key]
+    return matches[0] if matches else None
+
+
+def _category_row(key: str, hardness: float) -> MaterialStrengthData:
+    """Return the fatigue-data row of database category *key* at *hardness*."""
     category = FATIGUE_LIMIT_DATABASE[key]
     return MaterialStrengthData(
         name=key,
         heat_treatment="见 FATIGUE_LIMIT_DATABASE",
-        hardness_hbs=hardness_value,
+        hardness_hbs=hardness,
         material_key=key,
         bending_curve=category.bending_curve,
         contact_curve=category.contact_curve,

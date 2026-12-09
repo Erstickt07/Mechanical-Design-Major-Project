@@ -9,7 +9,7 @@ import pytest
 from src.app import design_run
 from src.app.design_run import DesignFailure, run_design
 from src.core import StrengthOptions, strength_check
-from src.data import ValidationError, default_design_input
+from src.data import ValidationError, default_design_input, fatigue_limits
 from src.viz.placement import MeshingLayout
 
 
@@ -58,15 +58,35 @@ def test_geometry_failure_names_the_stage_and_the_field() -> None:
 def test_strength_failure_names_the_stage() -> None:
     design = default_design_input()
     design = replace(
-        design, wheel_material=replace(design.wheel_material, hardness_hbs=200.0)
+        design,
+        # The limits are set directly, as a script could do; the strength
+        # check still reads them from the database and rejects the name.
+        wheel_material=replace(
+            design.wheel_material,
+            name="20CrMnTi",
+            contact_fatigue_limit_mpa=1500.0,
+            bending_fatigue_limit_mpa=850.0,
+        ),
     )
     with pytest.raises(DesignFailure) as info:
         run_design(design)
     assert info.value.stage == "strength check"
     assert "no fatigue data" in str(info.value)
-    # The kernel names "hardness_hbs" for both gears, so the run cannot tell
-    # which material is wrong; the form builder attributes that case itself.
+    # The kernel names "material" for both gears, so the run cannot tell which
+    # gear is wrong; the form builder attributes that case itself.
     assert info.value.field_path is None
+
+
+def test_named_material_at_another_hardness_uses_its_category() -> None:
+    design = default_design_input()
+    design = replace(
+        design, wheel_material=replace(design.wheel_material, hardness_hbs=200.0)
+    )
+    result = run_design(design)
+    # 45 at 200 HBS is read from the carbon-steel line of appendix A.7.
+    assert result.strength.bending[1].fatigue_limit_mpa == pytest.approx(
+        fatigue_limits("V_carbon_steel", 200.0)[1]
+    )
 
 
 def test_unexpected_kernel_error_is_reported_not_lost() -> None:
