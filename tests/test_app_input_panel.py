@@ -1,0 +1,134 @@
+"""Tests for the parameter input panel."""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit
+
+from src.app.input_panel import InputPanel
+from src.app.parameters import FieldError, build_design, design_values
+from src.core import StrengthOptions
+from src.data import default_design_input
+
+
+def make_panel(qt_app) -> InputPanel:
+    panel = InputPanel()
+    panel.show()
+    qt_app.processEvents()
+    return panel
+
+
+def test_panel_edits_every_registered_field(qt_app) -> None:
+    panel = InputPanel()
+    editors = panel.findChildren(QLineEdit) + panel.findChildren(QComboBox)
+    editors += panel.findChildren(QCheckBox)
+    names = {editor.objectName() for editor in editors}
+    assert names == set(design_values(default_design_input()))
+    assert panel.calculate_button.text() == "Calculate"
+    assert panel.calculate_button.shortcut().toString() == "F5"
+
+
+def test_panel_shows_the_assignment_and_builds_it_back(qt_app) -> None:
+    panel = make_panel(qt_app)
+    assert set(panel.values()) == set(design_values(default_design_input()))
+    assert panel.editor("gear_pair.module_mm").text() == "2"
+    design, options = build_design(panel.values())
+    assert design.gear_pair == default_design_input().gear_pair
+    assert options.load_condition == "uniform"
+    assert panel.error_text() == ""
+    assert panel.invalid_paths() == ()
+    assert panel.message_label.isHidden()
+    assert panel.message_label.text() == ""
+
+
+def test_typing_a_value_emits_and_marks_invalid_fields(qt_app) -> None:
+    panel = make_panel(qt_app)
+    changes: list[int] = []
+    panel.values_changed.connect(lambda: changes.append(1))
+
+    panel.set_text("gear_pair.module_mm", "2.5")
+    assert changes == [1]
+    assert panel.values()["gear_pair.module_mm"] == "2.5"
+    assert panel.error_text() == ""
+    assert panel.calculate_button.isEnabled()
+
+    panel.set_text("gear_pair.module_mm", "abc")
+    panel.set_text("gear_pair.pinion_teeth", "-3")
+    assert changes == [1, 1, 1]
+    assert panel.invalid_paths() == (
+        "gear_pair.module_mm",
+        "gear_pair.pinion_teeth",
+    )
+    assert "Module m (mm): must be a number; got 'abc'" in panel.error_text()
+    assert panel.editor("gear_pair.module_mm").property("invalid") is True
+    assert panel.editor("gear_pair.module_mm").toolTip()
+    assert not panel.editor("gear_pair.wheel_teeth").property("invalid")
+    assert not panel.message_label.isHidden()
+    assert not panel.calculate_button.isEnabled()
+
+
+def test_choices_and_checkboxes_round_trip(qt_app) -> None:
+    panel = make_panel(qt_app)
+    combo = panel.editor("options.load_condition")
+    assert isinstance(combo, QComboBox)
+    combo.setCurrentIndex(combo.findData("heavy_impact"))
+    check = panel.editor("options.speed_increasing")
+    assert isinstance(check, QCheckBox)
+    check.setChecked(True)
+    assert panel.values()["options.load_condition"] == "heavy_impact"
+    assert panel.values()["options.speed_increasing"] is True
+    assert panel.error_text() == ""
+
+    panel.set_design(default_design_input())
+    assert combo.currentData() == "uniform"
+    assert not check.isChecked()
+
+
+def test_run_errors_are_shown_until_the_form_is_edited(qt_app) -> None:
+    panel = make_panel(qt_app)
+    panel.set_run_errors(
+        (FieldError("gear_pair.pinion_profile_shift", "pinion_profile_shift", "pointed tip"),)
+    )
+    assert panel.invalid_paths() == ("gear_pair.pinion_profile_shift",)
+    assert panel.error_text() == "Pinion profile shift x₁: pointed tip"
+    assert not panel.calculate_button.isEnabled()
+
+    panel.set_text("gear_pair.pinion_profile_shift", "0.4")
+    assert panel.invalid_paths() == ()
+    assert panel.error_text() == ""
+    assert panel.calculate_button.isEnabled()
+
+
+def test_an_unattributed_run_error_only_fills_the_banner(qt_app) -> None:
+    panel = make_panel(qt_app)
+    panel.set_run_errors((FieldError(None, "profile", "root fillet does not fit"),))
+    assert panel.invalid_paths() == ()
+    assert panel.error_text() == "profile: root fillet does not fit"
+    panel.set_run_errors(())
+    assert panel.error_text() == ""
+
+
+def test_reset_restores_the_assignment(qt_app) -> None:
+    panel = make_panel(qt_app)
+    assignment = panel.values()
+    changes: list[int] = []
+    panel.values_changed.connect(lambda: changes.append(1))
+    panel.set_text("gear_pair.module_mm", "3")
+    panel.set_design(default_design_input(), StrengthOptions())  # no signal
+    assert changes == [1]
+
+    panel.set_text("gear_pair.module_mm", "3")
+    panel.reset_button.click()
+    assert changes == [1, 1, 1]
+    assert panel.values() == assignment
+
+
+def test_calculate_button_requests_a_calculation(qt_app) -> None:
+    panel = make_panel(qt_app)
+    requests: list[int] = []
+    panel.calculate_requested.connect(lambda: requests.append(1))
+    panel.calculate_button.click()
+    assert requests == [1]

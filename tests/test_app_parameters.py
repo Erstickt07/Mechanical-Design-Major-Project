@@ -50,6 +50,7 @@ def test_registry_covers_every_model_field() -> None:
 def test_assignment_values_round_trip() -> None:
     design = default_design_input()
     values = design_values(design, StrengthOptions())
+    assert set(values) == set(PATHS), "the form only edits registered fields"
     built, options = build_design(values)
     assert built.gear_pair == design.gear_pair
     assert built.operating_conditions == design.operating_conditions

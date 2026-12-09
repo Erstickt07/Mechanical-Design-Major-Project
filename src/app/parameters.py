@@ -197,21 +197,22 @@ def design_values(
 ) -> dict[str, object]:
     """Flatten *design* and *options* into the values of the form."""
     options = StrengthOptions() if options is None else options
+    parts = {
+        "gear_pair": design.gear_pair,
+        "operating_conditions": design.operating_conditions,
+        "pinion_material": design.pinion_material,
+        "wheel_material": design.wheel_material,
+        "options": options,
+    }
     values: dict[str, object] = {}
-    for prefix, part in (
-        ("gear_pair", design.gear_pair),
-        ("operating_conditions", design.operating_conditions),
-        ("pinion_material", design.pinion_material),
-        ("wheel_material", design.wheel_material),
-        ("options", options),
-    ):
-        for name in _field_names(type(part)):
-            if prefix == "options" and name in UNEXPOSED_OPTION_FIELDS:
-                continue
-            value = getattr(part, name)
-            if prefix == "options" and name == "support":
-                value = canonical_support(str(value))
-            values[f"{prefix}.{name}"] = value
+    for spec in FIELD_SPECS:
+        prefix, name = spec.path.split(".", 1)
+        value = getattr(parts[prefix], name)
+        if name == "support":
+            # The form offers the canonical keys; ``StrengthOptions`` also
+            # accepts the alias ``"asymmetric"`` that its default uses.
+            value = canonical_support(str(value))
+        values[spec.path] = value
     return values
 
 
