@@ -28,6 +28,7 @@ __all__ = ["ResultsPanel"]
 
 VERDICT_OK = "All checks pass"
 VERDICT_FAIL = "A fatigue check fails"
+VERDICT_ERROR = "The design could not be calculated"
 
 LEVEL_STYLESHEET = """
 QLabel[level="ok"] { color: #1e7d32; font-weight: bold; }
@@ -287,10 +288,8 @@ class ResultsPanel(QWidget):
             f"z₂ = {pair.wheel_teeth}, a′ = {result.geometry.center_distance_mm:.3f} mm"
         )
         report = result.strength
+        self._set_level("ok" if report.satisfied else "fail")
         self.verdict_label.setText(VERDICT_OK if report.satisfied else VERDICT_FAIL)
-        self.verdict_label.setProperty("level", "ok" if report.satisfied else "fail")
-        self.verdict_label.style().unpolish(self.verdict_label)
-        self.verdict_label.style().polish(self.verdict_label)
         remedies = report.remedies()
         self.remedies_label.setText("\n".join(f"• {text}" for text in remedies))
         self.remedies_label.setVisible(bool(remedies))
@@ -303,6 +302,22 @@ class ResultsPanel(QWidget):
         self.fill(self.contact_table, _contact_rows(result))
         self.fill(self.load_table, _load_rows(result))
         self.setEnabled(True)
+
+    def show_failure(self, message: str) -> None:
+        """Show why the calculation stopped instead of a result."""
+        self.clear()
+        self.heading_label.setText("No design calculated")
+        self._set_level("fail")
+        self.verdict_label.setText(VERDICT_ERROR)
+        self.remedies_label.setText(message)
+        self.remedies_label.setVisible(bool(message))
+        self.setEnabled(True)
+
+    def _set_level(self, level: str) -> None:
+        """Restyle the verdict label after its *level* changed."""
+        self.verdict_label.setProperty("level", level)
+        self.verdict_label.style().unpolish(self.verdict_label)
+        self.verdict_label.style().polish(self.verdict_label)
 
     def clear(self) -> None:
         """Empty every table and hide the verdict."""

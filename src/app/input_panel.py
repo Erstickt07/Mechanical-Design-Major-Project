@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -102,9 +102,11 @@ class InputPanel(QWidget):
 
         self.calculate_button = QPushButton("Calculate", self)
         self.calculate_button.setObjectName("calculate-button")
-        self.calculate_button.setDefault(True)
-        self.calculate_button.setShortcut(QKeySequence("F5"))
         self.calculate_button.clicked.connect(self.calculate_requested)
+        # F5 belongs to the window, so that it also works while the panel is
+        # hidden; Return starts a calculation from any editor of the form.
+        for key in ("Return", "Enter"):
+            QShortcut(QKeySequence(key), self, self.calculate_requested)
         self.reset_button = QPushButton("Reset to assignment", self)
         self.reset_button.setObjectName("reset-button")
         self.reset_button.clicked.connect(self.reset)

@@ -28,7 +28,7 @@ def test_panel_edits_every_registered_field(qt_app) -> None:
     names = {editor.objectName() for editor in editors}
     assert names == set(design_values(default_design_input()))
     assert panel.calculate_button.text() == "Calculate"
-    assert panel.calculate_button.shortcut().toString() == "F5"
+    assert panel.calculate_button.shortcut().isEmpty()
 
 
 def test_panel_shows_the_assignment_and_builds_it_back(qt_app) -> None:

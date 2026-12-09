@@ -3,63 +3,221 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDockWidget, QTabWidget
 
+from src.app.design_run import DesignFailure
 from src.app.main_window import FRAME_INTERVAL_MS, MainWindow, default_layout
+from src.app.results_panel import VERDICT_ERROR, VERDICT_OK
 from src.core import gear_pair_geometry
-from src.data import DEFAULT_GEAR_PAIR
+from src.data import DEFAULT_GEAR_PAIR, ValidationError, default_design_input
 from src.viz.canvas import GearDrawingCanvas
-from src.viz.placement import meshing_layout
 
 ASSIGNMENT_PAIR = gear_pair_geometry(DEFAULT_GEAR_PAIR)
 
 
-def test_window_hosts_the_canvas_above_the_controls(qt_app) -> None:
+def edited_design(**changes):
+    """Return the assignment design with its gear pair fields *changed*."""
+    design = default_design_input()
+    return replace(design, gear_pair=replace(design.gear_pair, **changes))
+
+
+def status(window) -> str:
+    return window.statusBar().currentMessage()
+
+
+# -- layout ---------------------------------------------------------------
+
+
+def test_window_hosts_the_canvas_in_the_drawing_tab(qt_app) -> None:
     window = MainWindow()
     central = window.centralWidget()
-    assert isinstance(central, QWidget)
+    assert isinstance(central, QTabWidget)
+    assert window.tabs is central
+    assert window.tabs.tabText(0) == "Drawing & simulation"
+    assert window.tabs.tabText(1) == "Results"
     assert not isinstance(central, GearDrawingCanvas)
-    assert window.canvas.parent() is central
-    assert window.canvas.layout is not None
+    assert window.canvas.window() is window
     assert len(window.canvas.figure.axes) == 1
     assert window.windowTitle() == "Spur Gear Pair"
 
 
-def test_window_reports_the_centre_distance(qt_app) -> None:
+def test_window_hosts_the_parameters_in_a_dock(qt_app) -> None:
     window = MainWindow()
-    assert "144.917" in window.statusBar().currentMessage()
+    dock = window.findChild(QDockWidget, "parameters-dock")
+    assert dock.widget() is window.input_panel
+    assert dock.isVisibleTo(window)
+    assert window.parameters_action.isChecked()
 
 
 def test_window_shows_and_resizes(qt_app) -> None:
     window = MainWindow()
-    window.resize(900, 600)
+    window.resize(1000, 600)
     window.show()
     qt_app.processEvents()
     assert window.isVisible()
     assert window.canvas.isVisible()
-    assert (window.width(), window.height()) == (900, 600)
+    assert (window.width(), window.height()) == (1000, 600)
     window.close()
-
-
-def test_window_accepts_a_custom_layout(qt_app) -> None:
-    rotated = meshing_layout(ASSIGNMENT_PAIR, pinion_rotation_rad=0.2)
-    window = MainWindow(rotated)
-    assert window.canvas.layout is rotated
 
 
 def test_default_layout_matches_the_assignment_pair(qt_app) -> None:
     layout = default_layout()
-    assert layout.center_distance_mm == pytest.approx(
-        ASSIGNMENT_PAIR.center_distance_mm
-    )
+    assert layout.center_distance_mm == pytest.approx(ASSIGNMENT_PAIR.center_distance_mm)
     assert layout.pinion.geometry.teeth == 34
     assert layout.wheel.geometry.teeth == 109
+
+
+# -- results --------------------------------------------------------------
+
+
+def test_window_reports_the_centre_distance_and_the_verdict(qt_app) -> None:
+    window = MainWindow()
+    assert "144.917" in status(window)
+    assert "Checks pass" in status(window)
+
+
+def test_window_shows_the_assignment_result_in_every_view(qt_app) -> None:
+    window = MainWindow()
+    result = window.result
+    assert result.design.gear_pair is DEFAULT_GEAR_PAIR or result.design == default_design_input()
+    assert window.canvas.layout is result.layout
+    assert window.results_panel.verdict_label.text() == VERDICT_OK
+    assert window.results_panel.table("geometry").rowCount() > 0
+
+
+def test_window_accepts_a_custom_design(qt_app) -> None:
+    design = edited_design(wheel_teeth=100)
+    window = MainWindow(design)
+    assert window.result.geometry.wheel.teeth == 100
+    assert window.canvas.layout.wheel.geometry.teeth == 100
+    assert window.input_panel.values()["gear_pair.wheel_teeth"] == "100"
+
+
+def test_calculate_shows_the_edited_design(qt_app) -> None:
+    window = MainWindow()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+
+    window.calculate()
+
+    assert window.result.design.gear_pair.wheel_teeth == 100
+    assert window.canvas.layout.wheel.geometry.teeth == 100
+    assert "144.917" not in status(window)
+
+
+def test_an_invalid_form_is_not_calculated(qt_app) -> None:
+    window = MainWindow()
+    window.input_panel.set_text("gear_pair.module_mm", "abc")
+    window.input_panel.calculate_button.click()
+
+    assert window.result.design.gear_pair.module_mm == DEFAULT_GEAR_PAIR.module_mm
+    assert window.input_panel.error_text().startswith("Module")
+
+
+def test_calculate_key_works_while_the_parameter_panel_is_hidden(qt_app) -> None:
+    window = MainWindow()
+    window.show()
+    window.parameters_action.setChecked(False)
+    qt_app.processEvents()
+    window.input_panel.set_text("gear_pair.wheel_teeth", "101")
+
+    QTest.keyClick(window, Qt.Key.Key_F5)
+
+    assert window.result.design.gear_pair.wheel_teeth == 101
+
+
+def test_a_failure_of_one_field_opens_the_parameter_panel(qt_app) -> None:
+    window = MainWindow()
+    window.parameters_action.setChecked(False)
+    failure = DesignFailure("strength check", ValidationError("pinion_teeth", "boom"))
+
+    window.show_failure(failure)
+
+    assert window.dock.isVisibleTo(window)
+    assert "boom" in window.input_panel.error_text()
+    assert "gear_pair.pinion_teeth" in window.input_panel.invalid_paths()
+
+
+def test_a_failure_without_a_field_is_shown_in_the_results(qt_app) -> None:
+    window = MainWindow()
+
+    window.show_failure(DesignFailure("forces", RuntimeError("knot")))
+
+    assert window.result is None
+    assert window.tabs.currentIndex() == 1
+    assert window.results_panel.verdict_label.text() == VERDICT_ERROR
+    assert "forces" in window.results_panel.remedies_label.text()
+    assert "knot" in window.results_panel.remedies_label.text()
+    assert "Checks pass" not in status(window)
+
+
+def test_a_pair_that_cannot_be_drawn_keeps_the_results(qt_app) -> None:
+    window = MainWindow()
+    result = replace(window.result, layout=None, drawing_error="undercut tooth")
+
+    window._set_result(result)
+
+    assert window.drawing_error_label.isVisibleTo(window)
+    assert "undercut tooth" in window.drawing_error_label.text()
+    assert window.results_panel.table("geometry").rowCount() > 0
+
+
+# -- navigation -----------------------------------------------------------
+
+
+def test_results_and_drawing_tabs_are_reachable(qt_app) -> None:
+    window = MainWindow()
+    window.show_results("bending")
+    assert window.tabs.currentIndex() == 1
+    assert window.results_action.isChecked()
+    assert not window.drawing_action.isChecked()
+    assert window.results_panel.tabs.tabText(window.results_panel.tabs.currentIndex()) == "Bending"
+
+    window.show_drawing()
+    assert window.tabs.currentIndex() == 0
+    assert window.drawing_action.isChecked()
+
+
+def test_view_menu_actions_switch_the_tabs(qt_app) -> None:
+    window = MainWindow()
+    window.results_action.trigger()
+    assert window.tabs.currentIndex() == 1
+    window.drawing_action.trigger()
+    assert window.tabs.currentIndex() == 0
+
+
+def test_parameter_panel_can_be_hidden_and_shown(qt_app) -> None:
+    window = MainWindow()
+    window.show()
+    window.parameters_action.setChecked(False)
+    qt_app.processEvents()
+    assert not window.dock.isVisible()
+
+    window.parameters_action.setChecked(True)
+    qt_app.processEvents()
+    assert window.dock.isVisible()
+
+
+def test_reset_to_assignment_restores_the_values_and_the_result(qt_app) -> None:
+    window = MainWindow(edited_design(wheel_teeth=100))
+    window.input_panel.set_text("gear_pair.module_mm", "3")
+    window.calculate()
+
+    window.reset_to_assignment()
+
+    assert window.input_panel.values()["gear_pair.module_mm"] == "2"
+    assert window.result.design.gear_pair == DEFAULT_GEAR_PAIR
+    assert "144.917" in status(window)
+
+
+# -- animation ------------------------------------------------------------
 
 
 def test_animation_starts_paused_at_real_time(qt_app) -> None:
@@ -92,7 +250,7 @@ def test_tick_advances_the_rotation_and_redraws(qt_app) -> None:
     angle = window.motion.pinion_rotation_rad
     assert 0.0 < angle < 0.5
     assert window.layout.pinion.rotation_rad == pytest.approx(angle)
-    assert "Pinion rotation" in window.statusBar().currentMessage()
+    assert "Pinion rotation" in status(window)
 
 
 def test_reset_returns_to_the_drawing_pose(qt_app) -> None:
@@ -106,7 +264,7 @@ def test_reset_returns_to_the_drawing_pose(qt_app) -> None:
     assert not window.is_animating
     assert window.motion.pinion_rotation_rad == 0.0
     assert window.layout.pinion.rotation_rad == pytest.approx(0.0)
-    assert "θ₁ =    0.0°" in window.statusBar().currentMessage()
+    assert "θ₁ =    0.0°" in status(window)
 
 
 def test_speed_combo_changes_the_motion_speed(qt_app) -> None:
@@ -118,6 +276,22 @@ def test_speed_combo_changes_the_motion_speed(qt_app) -> None:
 
     assert window.motion.speed == pytest.approx(0.5)
     assert window.speed_combo.currentData() == pytest.approx(0.5)
+
+
+def test_a_new_design_keeps_the_animation_settings(qt_app) -> None:
+    window = MainWindow()
+    window.set_speed(2.0)
+    window.play()
+    window._last_tick_s = time.perf_counter() - 0.2
+    window._on_frame()
+    angle = window.motion.pinion_rotation_rad
+    window.input_panel.set_text("gear_pair.wheel_teeth", "100")
+
+    window.calculate()
+
+    assert window.motion.speed == pytest.approx(2.0)
+    assert window.motion.pinion_rotation_rad == pytest.approx(angle, abs=1e-6)
+    assert window.is_animating
 
 
 def test_main_starts_and_quits(qt_app) -> None:
