@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
     QDockWidget,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QTabWidget,
     QVBoxLayout,
@@ -20,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from src.app.design_run import DesignFailure, DesignResult, run_design
 from src.app.design_worker import DesignWorker
+from src.app.export import save_drawing, write_results_csv
 from src.app.input_panel import InputPanel
 from src.app.messages import describe_failure, error_text, translate_message
 from src.app.parameters import FieldError, FormValidationError, build_design
@@ -43,6 +48,10 @@ SPEED_CHOICES = (
     ("1×", 1.0),
     ("2×", 2.0),
 )
+
+#: Suggested file names of the two exports.
+CSV_FILE_NAME = "齿轮副计算结果.csv"
+PNG_FILE_NAME = "齿轮副啮合图.png"
 
 #: Titles of the central tabs.
 DRAWING_TAB = "齿轮啮合演示"
@@ -163,6 +172,15 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         """Add the File, Design and View menus."""
         file_menu = self.menuBar().addMenu("文件(&F)")
+        self.export_csv_action = file_menu.addAction("导出计算结果 (CSV)…")
+        self.export_csv_action.setObjectName("export-csv-action")
+        self.export_csv_action.setShortcut(QKeySequence("Ctrl+E"))
+        self.export_csv_action.triggered.connect(self.export_csv_dialog)
+        self.export_png_action = file_menu.addAction("导出啮合图 (PNG)…")
+        self.export_png_action.setObjectName("export-png-action")
+        self.export_png_action.setShortcut(QKeySequence("Ctrl+Shift+E"))
+        self.export_png_action.triggered.connect(self.export_png_dialog)
+        file_menu.addSeparator()
         exit_action = file_menu.addAction("退出(&X)")
         exit_action.setShortcut(QKeySequence("Ctrl+Q"))
         exit_action.triggered.connect(self.close)
@@ -281,6 +299,7 @@ class MainWindow(QMainWindow):
             self.input_panel.setFocus()
             return
         self.result = None
+        self._sync_export_actions()
         message = (
             describe_failure(error)
             if isinstance(error, DesignFailure)
@@ -311,7 +330,58 @@ class MainWindow(QMainWindow):
             self._last_tick_s = None
             if self.is_animating or abs(angle) > 1e-12:
                 self._render_frame()
+        self._sync_export_actions()
         self._show_status()
+
+    # -- export ------------------------------------------------------------
+
+    def _sync_export_actions(self) -> None:
+        """Allow the exports that the current result can provide."""
+        result = self.result
+        self.export_csv_action.setEnabled(result is not None)
+        self.export_png_action.setEnabled(result is not None and result.layout is not None)
+
+    @staticmethod
+    def _choose_export_path(title: str, file_name: str, file_filter: str) -> Path | None:
+        """Ask where to save a file called *file_name*; ``None`` when cancelled."""
+        documents = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            None, title, str(Path(documents) / file_name), file_filter
+        )
+        if not path:
+            return None
+        target = Path(path)
+        suffix = Path(file_name).suffix
+        if target.suffix.lower() != suffix:
+            # Qt only appends the filter's suffix when the user leaves it out
+            # on some platforms; the export always writes the chosen format.
+            target = target.with_name(target.name + suffix)
+        return target
+
+    def export_csv_dialog(self) -> None:
+        """Write the results of the current design to the file the user chooses."""
+        target = self._choose_export_path("导出计算结果", CSV_FILE_NAME, "CSV 文件 (*.csv)")
+        if target is not None and self.result is not None:
+            result = self.result
+            self._export("计算结果", target, lambda: write_results_csv(result, target))
+
+    def export_png_dialog(self) -> None:
+        """Write the drawing of the current design to the file the user chooses."""
+        target = self._choose_export_path("导出啮合图", PNG_FILE_NAME, "PNG 图像 (*.png)")
+        layout = None if self.result is None else self.result.layout
+        if target is not None and layout is not None:
+            self._export("啮合图", target, lambda: save_drawing(layout, target))
+
+    def _export(self, what: str, target: Path, write: Callable[[], object]) -> None:
+        """Run ``write`` and report on the status bar, or in a message box."""
+        try:
+            write()
+        except OSError as error:
+            QMessageBox.critical(self, "导出失败", f"无法写入文件：\n{target}\n\n{error}")
+            return
+        self.statusBar().showMessage(f"已导出{what}：{target}", 10000)
 
     # -- navigation -------------------------------------------------------
 
