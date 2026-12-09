@@ -81,6 +81,26 @@ left and two tabs: 齿轮啮合演示 (drawing and simulation) and 计算结果
 - **View** menu – show or hide the parameter panel (Alt+P) and switch
   between the drawing (Ctrl+1) and the results (Ctrl+2).
 
+## Export
+
+- The **File** menu: *导出计算结果 (CSV)…* (Ctrl+E) writes the parameters, every
+  results table and the verdicts to a CSV file in UTF-8 with a byte order mark, so
+  Excel shows the Chinese text; *导出啮合图 (PNG)…* (Ctrl+Shift+E) saves the
+  drawing as a 200 dpi PNG. Both commands are disabled until there is a result.
+- `python -m src.main --export DIR` calculates the assignment design and writes
+  `results.csv` and `drawing.png` into `DIR` without opening a window.
+
+## Package
+
+```powershell
+pip install -r requirements.txt
+python -m PyInstaller --noconfirm packaging/gear-design.spec
+```
+
+This creates the folder `dist\GearDesign`. Its `GearDesign.exe` runs without a
+Python installation; copy the whole folder to distribute the program. The drawing
+uses the fonts of the system.
+
 ## Test
 
 ```powershell
@@ -101,10 +121,11 @@ src/
   data/          series/ratios, data model, validation and lookup tables
   core/          involute profiles, meshing layout, forces, fatigue checks
   viz/           drawing, canvas, motion
-  app/           main window: parameter form, result tables, design run
+  app/           main window: parameter form, result tables, design run, CSV/PNG export
 docs/
   summary/       LaTeX report source (local) and summary.pdf (tracked)
   reference/     textbook extracts 01–07
+packaging/       PyInstaller spec gear-design.spec
 tests/           pytest suite
 ```
 
