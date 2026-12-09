@@ -6,6 +6,7 @@ scipy
 
 # Dev / test / packaging
 pytest
+pytest-cov
 pyinstaller
 
 # Optional: document parsing (docx/pdf)

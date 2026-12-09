@@ -13,3 +13,14 @@ select = ["E", "F", "W", "I"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 qt_api = "pyside6"
+
+[tool.coverage.run]
+# Only the application code counts; tests and local helpers do not.
+source = ["src"]
+
+[tool.coverage.report]
+# The floor is repeated on the command line so a local run fails the same way
+# as CI; keep the two values in step.
+fail_under = 90
+show_missing = true
+skip_covered = true
