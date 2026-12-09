@@ -65,6 +65,22 @@ python -m src.main
   表格上方的横幅说明两项校核是否通过，不通过时列出需要调整的方向。
 - **View** 菜单——显示或隐藏参数面板（Alt+P），在啮合图（Ctrl+1）和
   结果（Ctrl+2）之间切换。
+- **文件** 菜单——*导出计算结果 (CSV)…*（Ctrl+E）把设计参数、各结果表格和校核结论写成
+  CSV 文件，编码为带 BOM 的 UTF-8，Excel 可直接读出中文；*导出啮合图 (PNG)…*
+  （Ctrl+Shift+E）把啮合图保存为 200 dpi 的 PNG。没有计算结果时这两个命令不可用。
+- 命令行导出不开窗口：`python -m src.main --export 输出目录` 计算课程设计题的齿轮副，
+  在该目录生成 `results.csv` 和 `drawing.png`。
+
+## 打包
+
+```powershell
+pip install -r requirements.txt
+python -m PyInstaller --noconfirm packaging/gear-design.spec
+```
+
+生成 `dist\GearDesign\` 文件夹，双击其中的 `GearDesign.exe` 即可运行，不需要安装
+Python。程序运行需要的文件都在这个文件夹里，分发时整夹复制。啮合图中的中文使用系统
+字体。
 
 ## 测试
 
@@ -84,10 +100,11 @@ src/
   data/          数列/比值、数据模型、校验与数据表
   core/          渐开线齿廓、啮合布局、受力、疲劳校核
   viz/           绘图、画布、运动
-  app/           主窗口：参数表单、结果表格、设计计算流程
+  app/           主窗口：参数表单、结果表格、设计计算流程、CSV/PNG 导出
 docs/
   summary/       LaTeX 报告源（本地保留）与 summary.pdf（入库）
   reference/     教材摘录 01–07
+packaging/       PyInstaller 打包脚本 gear-design.spec
 tests/           pytest 测试
 ```
 
