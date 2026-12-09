@@ -8,7 +8,7 @@ Task 5: parametric design, 2D drawing and motion simulation of a spur gear
 pair.  The pair is a directly meshing cylindrical spur gear drive
 (m = 2 mm, z₁ = 34, z₂ = 109, 20° pressure angle) that has to reach
 a' ≈ 145 mm; the project therefore uses an angle-modified (V-profile)
-gearing with x₁ = +0.48, x₂ = −0.48.
+gearing with x₁ = +0.502, x₂ = +0.503.
 
 The deliverable is not only the arithmetic.  Every number the report
 quotes is produced by the same code that draws the figure and runs the
@@ -31,9 +31,9 @@ animation:
 | Module / teeth | m = 2 mm, z₁ = 34, z₂ = 109 |
 | Center distance a′ | 144.917 mm |
 | Working pressure angle α′ | 21.988° |
-| Modification coefficients | x₁ = +0.48, x₂ = −0.48 |
-| Bending verdict | 49.46 MPa ≤ 76.62 MPa, pass |
-| Contact verdict | 496.01 MPa ≤ 502.51 MPa, pass |
+| Modification coefficients | x₁ = +0.502, x₂ = +0.503 |
+| Bending verdict | 103.64 / 104.71 MPa ≤ 326.55 / 245.80 MPa, pass |
+| Contact verdict | 489.03 MPa ≤ 496.01 MPa, pass |
 
 The contact margin is only about 1.4 %, which is discussed in the report
 together with the approximation limits of the textbook tables.
@@ -135,6 +135,10 @@ tests/           pytest suite
 
 - Task requirements: `docs/题目要求.md`
 - Textbook references and data sources: `docs/reference/`
+- User manual: [docs/manual/用户手册.md](docs/manual/用户手册.md) — install,
+  run, every parameter, the worked assignment, export and re-run.
+- Defense notes: [docs/defense/答辩提纲.md](docs/defense/答辩提纲.md) — the
+  principle behind each result and the questions to expect.
 - Report (PDF): `docs/summary/summary.pdf`, version v0.4 (M6 GUI and
   export edition): task, theory, the build record of M1–M6, results,
   verification and the remaining work; the LaTeX source is kept locally by
@@ -142,10 +146,9 @@ tests/           pytest suite
 
 ## Status
 
-M1–M4 are complete; together with the drawing, the animation, the window
-and the export they are covered by 418 passing tests.  M6.1 (#9, the
-application window) and M6.2 (#10, export and packaging) are delivered
-next to the 2D drawing (#7) and the animation (#8).  Interactive drawing
-and DXF, the MVC split of the window, performance and the user manual are
-tracked in issues #29, #30, #37, #28, #11 and #12; the known defects found
-while building M6 are #41, #42 and #43.
+M1–M6 are complete and covered by 423 passing tests.  M7 adds the user
+manual (#12), the defense notes and this documentation pass (#11); the
+manual is in [docs/manual/用户手册.md](docs/manual/用户手册.md).  Interactive
+drawing and DXF, the MVC split of the window and performance are tracked
+in issues #29, #30 and #37; the known defects found while building M6 are
+#41, #42 and #43.
