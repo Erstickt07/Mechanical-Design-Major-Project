@@ -17,10 +17,12 @@ animation:
 - **calculation kernel (M1–M4)** – geometry, nominal forces, bending and
   contact fatigue verdicts, textbook-example regression and hand-check
   cross validation;
-- **application layer (M5)** – 2D meshing drawing (#7), motion simulation
-  (#8) and the application window that ties the parameters, the drawing
-  and the result tables together (#9, delivered); interactive drawing and
-  export are tracked in #10, #29 and #30.
+- **drawing and simulation (M5)** – 2D meshing drawing (#7) and motion
+  simulation (#8); interactive drawing and DXF are tracked in #29;
+- **GUI and export (M6)** – the application window that ties the
+  parameter form, the drawing and the result tables together (#9), CSV/PNG
+  export from the File menu or the command line, and the PyInstaller
+  package (#10).
 
 ## Design result
 
@@ -133,12 +135,17 @@ tests/           pytest suite
 
 - Task requirements: `docs/题目要求.md`
 - Textbook references and data sources: `docs/reference/`
-- Report (PDF): `docs/summary/summary.pdf`; the LaTeX source is kept
-  locally by the issue #23 convention.
+- Report (PDF): `docs/summary/summary.pdf`, version v0.4 (M6 GUI and
+  export edition): task, theory, the build record of M1–M6, results,
+  verification and the remaining work; the LaTeX source is kept locally by
+  the issue #23 convention.
 
 ## Status
 
-M1–M4 are complete and covered by 372 passing tests.  M6.1 (#9, the
-application window) is delivered together with the 2D drawing (#7) and the
-animation (#8); interactive drawing, DXF, GUI export and performance are
-tracked in issues #10, #29, #30 and #37.
+M1–M4 are complete; together with the drawing, the animation, the window
+and the export they are covered by 418 passing tests.  M6.1 (#9, the
+application window) and M6.2 (#10, export and packaging) are delivered
+next to the 2D drawing (#7) and the animation (#8).  Interactive drawing
+and DXF, the MVC split of the window, performance and the user manual are
+tracked in issues #29, #30, #37, #28, #11 and #12; the known defects found
+while building M6 are #41, #42 and #43.
