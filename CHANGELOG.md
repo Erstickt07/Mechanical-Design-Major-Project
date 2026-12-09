@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Export the result tables to CSV (one value per row, UTF-8 with a byte-order mark, 10 significant digits) and the meshing drawing to a 200 dpi PNG, from the File menu (Ctrl+E, Ctrl+Shift+E) or without a window via `python -m src.main --export DIR` (#10).
+- Add the PyInstaller spec `packaging/gear-design.spec` that builds the stand-alone `GearDesign.exe` (#10).
+- Show the two face widths as separate rows of the meshing parameter table, so that the wheel face width is displayed and exported (#10).
+- Update the LaTeX report to v0.4 with the build record of M6 (#23).
 - Add the application main window: a parameter form with live model validation, result tables for the geometry, forces and fatigue checks, a verdict banner with remedies, and File/Design/View menus that connect the parameters, the drawing and the simulation (#9).
 - Calculate a design as one run (geometry, forces, strength check, drawing) in a worker thread, so that the window stays responsive and superseded runs are dropped (#9).
 - Accept the support arrangement by its aliases and reject unknown ones with the list of valid keys (#9).
