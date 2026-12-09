@@ -4,10 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-import shutil
-import tempfile
-import uuid
-from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -33,18 +29,6 @@ from src.viz.drawing import DEFAULT_DRAWING_OPTIONS, gear_pair_figure
 def result():
     return run_design(default_design_input())
 
-
-@pytest.fixture
-def out_dir():
-    """An empty directory in the system temp folder, removed after the test.
-
-    It is created with the default permissions, unlike ``out_dir``, whose
-    private folder cannot be read back under some restricted sessions.
-    """
-    path = Path(tempfile.gettempdir()) / f"gear-export-{uuid.uuid4().hex}"
-    path.mkdir()
-    yield path
-    shutil.rmtree(path)
 
 
 def rows_of(text: str) -> list[list[str]]:
@@ -95,16 +79,16 @@ def test_a_row_with_more_values_than_columns_is_an_error() -> None:
         _lines((table,))
 
 
-def test_the_file_opens_in_excel_with_its_chinese_text(result, out_dir) -> None:
-    target = write_results_csv(result, out_dir / "results.csv")
+def test_the_file_opens_in_excel_with_its_chinese_text(result, plain_dir) -> None:
+    target = write_results_csv(result, plain_dir / "results.csv")
     raw = target.read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")
     assert "实际中心距" in raw.decode("utf-8-sig")
     assert b"\r\n" in raw
 
 
-def test_the_png_is_the_drawing_of_the_window(result, out_dir) -> None:
-    target = save_drawing(result.layout, out_dir / "drawing.png")
+def test_the_png_is_the_drawing_of_the_window(result, plain_dir) -> None:
+    target = save_drawing(result.layout, plain_dir / "drawing.png")
     reference = io.BytesIO()
     gear_pair_figure(result.layout, DEFAULT_DRAWING_OPTIONS).savefig(
         reference, dpi=EXPORT_DPI

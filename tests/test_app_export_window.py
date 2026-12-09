@@ -17,20 +17,6 @@ from src.app.main_window import MainWindow
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-@pytest.fixture
-def out_dir(tmp_path_factory):
-    """Return a plain directory: the private permissions of pytest's
-    temporary directories cannot be read back in every sandbox."""
-    import shutil
-    import tempfile
-    from pathlib import Path
-
-    target = Path(tempfile.gettempdir()) / "gear-export-window"
-    target.mkdir(exist_ok=True)
-    yield target
-    shutil.rmtree(target, ignore_errors=True)
-
-
 def choose(monkeypatch, path: str) -> None:
     """Make every file dialog return *path*."""
     monkeypatch.setattr(
@@ -52,30 +38,30 @@ def test_export_actions_follow_the_result(qt_app) -> None:
     assert not window.export_png_action.isEnabled()
 
 
-def test_export_csv_writes_the_results_of_the_window(qt_app, monkeypatch, out_dir) -> None:
+def test_export_csv_writes_the_results_of_the_window(qt_app, monkeypatch, plain_dir) -> None:
     window = MainWindow()
-    choose(monkeypatch, str(out_dir / "计算结果"))
+    choose(monkeypatch, str(plain_dir / "计算结果"))
 
     window.export_csv_dialog()
 
-    text = (out_dir / "计算结果.csv").read_bytes().decode("utf-8-sig")
+    text = (plain_dir / "计算结果.csv").read_bytes().decode("utf-8-sig")
     assert text.splitlines()[0] == ",".join(CSV_HEADERS)
     assert "小齿轮变位系数" in text
     assert "已导出计算结果" in window.statusBar().currentMessage()
 
 
-def test_export_png_writes_the_drawing_of_the_window(qt_app, monkeypatch, out_dir) -> None:
+def test_export_png_writes_the_drawing_of_the_window(qt_app, monkeypatch, plain_dir) -> None:
     window = MainWindow()
-    choose(monkeypatch, str(out_dir / "drawing.png"))
+    choose(monkeypatch, str(plain_dir / "drawing.png"))
 
     window.export_png_dialog()
 
-    data = (out_dir / "drawing.png").read_bytes()
+    data = (plain_dir / "drawing.png").read_bytes()
     assert data.startswith(PNG_SIGNATURE)
     assert "已导出啮合图" in window.statusBar().currentMessage()
 
 
-def test_a_cancelled_dialog_exports_nothing(qt_app, monkeypatch, out_dir) -> None:
+def test_a_cancelled_dialog_exports_nothing(qt_app, monkeypatch, plain_dir) -> None:
     window = MainWindow()
     before = window.statusBar().currentMessage()
     choose(monkeypatch, "")
@@ -83,24 +69,24 @@ def test_a_cancelled_dialog_exports_nothing(qt_app, monkeypatch, out_dir) -> Non
     window.export_csv_dialog()
     window.export_png_dialog()
 
-    assert list(out_dir.iterdir()) == []
+    assert list(plain_dir.iterdir()) == []
     assert window.statusBar().currentMessage() == before
 
 
-def test_a_file_that_cannot_be_written_opens_an_error(qt_app, monkeypatch, out_dir) -> None:
+def test_a_file_that_cannot_be_written_opens_an_error(qt_app, monkeypatch, plain_dir) -> None:
     window = MainWindow()
     shown = []
     monkeypatch.setattr(
         QMessageBox, "critical", staticmethod(lambda *args: shown.append(args[1:3]))
     )
-    choose(monkeypatch, str(out_dir / "missing" / "results.csv"))
+    choose(monkeypatch, str(plain_dir / "missing" / "results.csv"))
 
     window.export_csv_dialog()
 
     assert len(shown) == 1
     assert shown[0][0] == "导出失败"
     assert "results.csv" in shown[0][1]
-    assert not (out_dir / "missing").exists()
+    assert not (plain_dir / "missing").exists()
 
 
 def test_export_actions_are_in_the_file_menu(qt_app) -> None:

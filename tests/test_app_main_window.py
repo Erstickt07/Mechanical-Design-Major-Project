@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from dataclasses import replace
 
@@ -401,6 +402,25 @@ def test_closing_the_window_waits_for_the_run(qt_app, monkeypatch) -> None:
     qt_app.processEvents()
 
     assert window._worker is None
+
+
+def test_main_exports_the_assignment_without_a_window(qt_app, plain_dir) -> None:
+    from src import main as entry
+
+    for stream in (sys.stdout, sys.stderr):
+        assert entry.main(["--export", str(plain_dir)]) == 0
+    names = sorted(path.name for path in plain_dir.iterdir())
+    assert names == ["drawing.png", "results.csv"]
+    assert (plain_dir / "results.csv").read_bytes()[:3] == b"\xef\xbb\xbf"
+    assert (plain_dir / "drawing.png").read_bytes().startswith(b"\x89PNG")
+
+
+def test_main_rejects_an_unknown_option(capsys) -> None:
+    from src import main as entry
+
+    assert entry.main(["--bogus"]) == 2
+    assert entry.main(["--export"]) == 2
+    assert capsys.readouterr().err.count(entry.USAGE) == 2
 
 
 def test_main_starts_and_quits(qt_app) -> None:
