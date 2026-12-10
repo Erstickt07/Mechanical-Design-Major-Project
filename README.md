@@ -152,4 +152,5 @@ and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
 [docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
 closes issue #23.  Interactive drawing and DXF, the MVC split and performance
 are post-milestone enhancements tracked in issues #29, #30, #28 and #37; the
-known defects are #35, #41, #42 and #43.
+remaining known defects are #41, #42 and #43.  #35 was closed by removing
+PyQt6 from the development environment.
