@@ -88,7 +88,9 @@ python -m PyInstaller --noconfirm packaging/gear-design.spec
 
 生成 `dist\GearDesign\` 文件夹，双击其中的 `GearDesign.exe` 即可运行，不需要安装
 Python。程序运行需要的文件都在这个文件夹里，分发时整夹复制。啮合图中的中文使用系统
-字体。
+字体。PyInstaller 同时会生成 `build\gear-design\GearDesign.exe`，那是收集阶段的
+中间文件，不是可独立运行的程序，不要直接双击；请运行
+`dist\GearDesign\GearDesign.exe`，或使用 release 的 `GearDesign-slim.zip`。
 
 ## 测试
 
