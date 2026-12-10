@@ -17,6 +17,13 @@ a′ ≈ 145 mm，因此采用角度变位（x₁ = +0.502，x₂ = +0.503）。
 - **GUI 与导出（M6）**——把参数表单、啮合图和结果表格连在一起的主窗口（#9），
   文件菜单与命令行的 CSV/PNG 导出，以及 PyInstaller 打包（#10）。
 
+## 下载
+
+首个发布版 **v0.5.0** 提供 Windows 独立运行包
+[`GearDesign-slim.zip`](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/download/v0.5.0/GearDesign-slim.zip)：
+解压后运行 `GearDesign\GearDesign.exe`，无需安装 Python。源码与发布说明见
+[发布页](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/tag/v0.5.0)。
+
 ## 设计结果
 
 | 量 | 数值 |
@@ -117,15 +124,16 @@ tests/           pytest 测试
   每个参数的含义、课程设计题算例、导出与改参重算。
 - 答辩提纲：[docs/defense/答辩提纲.md](docs/defense/答辩提纲.md)——每个结果背后的
   原理，以及可能被问到的问题。
-- 报告 PDF：`docs/summary/summary.pdf`，当前为 v0.5（最终版，M7 测试与手册），
-  依次给出任务、理论依据、M1–M7 的构建过程、结果、验证与后续增强；LaTeX
-  源按 issue #23 的约定只在本地保留。
+- 报告 PDF：`docs/summary/summary.pdf`，当前为 v0.5（文档修订号；软件发布版
+  v0.5.0），依次给出任务、理论依据、M1–M7 的构建过程、结果、验证与后续
+  增强；LaTeX 源按 issue #23 的约定只在本地保留。
 
 ## 当前进度
 
 M1–M7 七个里程碑已全部完成，共 423 项测试通过，行覆盖率 98.6%，CI 门槛为
 90%。M7 补齐用户手册（#12）、答辩提纲和测试/CI 加固（#11）；手册见
 [docs/manual/用户手册.md](docs/manual/用户手册.md)。最终报告 v0.5 随 PR 关闭
-issue #23。交互绘图与 DXF、窗口的 MVC 分层、性能优化是里程碑后的增强项，
+issue #23；首个软件发布版为 v0.5.0。交互绘图与 DXF、窗口的 MVC 分层、
+性能优化是里程碑后的增强项，
 分别由 #29、#30、#28、#37 跟踪；仍待修复的已知缺陷为 #41、#42、#43；
 #35 已通过从开发环境移除 PyQt6 关闭。

@@ -24,6 +24,14 @@ animation:
   export from the File menu or the command line, and the PyInstaller
   package (#10).
 
+## Download
+
+Release **v0.5.0** provides the stand-alone Windows build as
+[`GearDesign-slim.zip`](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/download/v0.5.0/GearDesign-slim.zip):
+unzip it and run `GearDesign\GearDesign.exe`; no Python installation is
+required. See the [release page](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/tag/v0.5.0)
+for the source and release notes.
+
 ## Design result
 
 | Quantity | Value |
@@ -139,10 +147,10 @@ tests/           pytest suite
   run, every parameter, the worked assignment, export and re-run.
 - Defense notes: [docs/defense/答辩提纲.md](docs/defense/答辩提纲.md) — the
   principle behind each result and the questions to expect.
-- Report (PDF): `docs/summary/summary.pdf`, version v0.5 (final, M7 tests and
-  manual): task, theory, the build record of M1–M7, results, verification and
-  the remaining enhancements; the LaTeX source is kept locally by the issue
-  #23 convention.
+- Report (PDF): `docs/summary/summary.pdf`, version v0.5 (document revision;
+  software release v0.5.0): task, theory, the build record of M1–M7, results,
+  verification and the remaining enhancements; the LaTeX source is kept
+  locally by the issue #23 convention.
 
 ## Status
 
@@ -150,7 +158,8 @@ All seven milestones (M1–M7) are complete.  The suite has 423 passing tests
 and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
 (#12), the defense notes and the test/CI hardening (#11); the manual is in
 [docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
-closes issue #23.  Interactive drawing and DXF, the MVC split and performance
+closes issue #23; the first software release is v0.5.0.  Interactive drawing
+and DXF, the MVC split and performance
 are post-milestone enhancements tracked in issues #29, #30, #28 and #37; the
 remaining known defects are #41, #42 and #43.  #35 was closed by removing
 PyQt6 from the development environment.
