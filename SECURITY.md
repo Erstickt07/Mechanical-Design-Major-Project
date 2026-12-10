@@ -6,7 +6,7 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | Yes       |
+| 0.5.x   | Yes       |
 
 ## Reporting a vulnerability
 
@@ -21,5 +21,5 @@ We will acknowledge the report and work on a fix. Details are disclosed only aft
 ## Hardening
 
 - Do not commit secrets or credentials.
-- Use GitHub secret scanning when the repository becomes public.
+- GitHub secret scanning, push protection, Dependabot alerts and Dependabot security updates are enabled for this public repository.
 - Keep dependencies up to date.

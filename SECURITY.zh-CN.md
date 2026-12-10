@@ -6,7 +6,7 @@
 
 | 版本    | 是否支持 |
 | ------- | -------- |
-| 0.1.x   | 是       |
+| 0.5.x   | 是       |
 
 ## 报告漏洞
 
@@ -21,5 +21,5 @@
 ## 安全加固
 
 - 不提交密钥或凭据。
-- 仓库转为公开后启用 GitHub secret scanning。
+- 本公开仓库已启用 GitHub secret scanning、push protection、Dependabot 漏洞提醒与安全更新。
 - 保持依赖为最新版本。
