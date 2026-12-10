@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-10
 
 - Remove PyQt6 from the `mdmp` environment and close #35; record the closure in the final report and the README status.
 - Deliver the final LaTeX report v0.5: add the M7 build record (tests, coverage gate, manual and defense notes), record 423 tests and 98.6 % line coverage, and mark the post-milestone enhancements separately (#23).
