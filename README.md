@@ -109,7 +109,10 @@ python -m PyInstaller --noconfirm packaging/gear-design.spec
 
 This creates the folder `dist\GearDesign`. Its `GearDesign.exe` runs without a
 Python installation; copy the whole folder to distribute the program. The drawing
-uses the fonts of the system.
+uses the fonts of the system. PyInstaller also writes an intermediate
+`build\gear-design\GearDesign.exe`; that file is the collector stage, not a
+stand-alone program, so do not launch it directly. Use
+`dist\GearDesign\GearDesign.exe`, or the `GearDesign-slim.zip` release asset.
 
 ## Test
 
