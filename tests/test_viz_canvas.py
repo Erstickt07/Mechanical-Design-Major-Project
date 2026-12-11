@@ -66,6 +66,17 @@ def test_set_layout_draws_and_shows(qt_app, layout) -> None:
     canvas.close()
 
 
+def test_main_view_omits_names_and_circles_after_rotation(qt_app, layout) -> None:
+    canvas = GearDrawingCanvas(layout)
+    assert _circles(canvas) == []
+
+    canvas.set_rotation(0.5)
+
+    texts = [text.get_text() for text in canvas.figure.axes[0].texts]
+    assert not any("小齿轮" in text or "大齿轮" in text for text in texts)
+    assert _circles(canvas) == []
+
+
 def test_set_layout_replaces_the_previous_geometry(qt_app, layout) -> None:
     canvas = GearDrawingCanvas(layout)
     rotated = meshing_layout(ASSIGNMENT_PAIR, pinion_rotation_rad=0.25)

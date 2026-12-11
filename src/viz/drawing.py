@@ -66,14 +66,17 @@ class DrawingOptions:
     figure_size_inches: tuple[float, float] = (10.0, 7.0)
     dpi: int = 100
     title: str | None = None
-    show_tip_circles: bool = True
-    show_root_circles: bool = True
-    show_reference_circles: bool = True
-    show_base_circles: bool = True
-    show_working_circles: bool = True
+    #: Construction circles are switched off in the default main view; the
+    #: switches stay available for a future detail/zoom view.
+    show_tip_circles: bool = False
+    show_root_circles: bool = False
+    show_reference_circles: bool = False
+    show_base_circles: bool = False
+    show_working_circles: bool = False
     show_center_marks: bool = True
     show_center_distance: bool = True
     show_mesh_point: bool = True
+    #: Show the ``z``/``x`` parameter labels (the gear names are not drawn).
     show_gear_labels: bool = True
     show_legend: bool = True
     length_decimals: int = 3
@@ -258,13 +261,13 @@ def _draw_center_marks(axes: Axes, layout: MeshingLayout, options: DrawingOption
 
 
 def _draw_gear_labels(axes: Axes, layout: MeshingLayout, options: DrawingOptions) -> None:
-    for placement, symbol, name in (
-        (layout.pinion, "_1", "小齿轮"),
-        (layout.wheel, "_2", "大齿轮"),
+    for placement, symbol in (
+        (layout.pinion, "_1"),
+        (layout.wheel, "_2"),
     ):
         geometry = placement.geometry
         shift = geometry.profile_shift
-        text = f"{name}\n$z{symbol}$ = {geometry.teeth}\n$x{symbol}$ = {shift:+.3f}"
+        text = f"$z{symbol}$ = {geometry.teeth}\n$x{symbol}$ = {shift:+.3f}"
         axes.text(
             placement.center_mm[0],
             placement.center_mm[1] - 0.55 * placement.tip_radius_mm,

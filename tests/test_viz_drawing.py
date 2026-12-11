@@ -76,8 +76,23 @@ def test_profiles_are_the_layout_points(drawn, layout) -> None:
         assert np.allclose(vertices[-1], placement.points_mm[0], atol=1e-12)
 
 
-def test_circle_radii_come_from_the_geometry(drawn, layout) -> None:
+def test_default_main_view_has_no_construction_circles(drawn) -> None:
     _, axes = drawn
+    assert _circles(axes) == []
+
+
+def test_circle_radii_come_from_the_geometry_in_a_detail_view(layout) -> None:
+    options = DrawingOptions(
+        show_tip_circles=True,
+        show_root_circles=True,
+        show_reference_circles=True,
+        show_base_circles=True,
+        show_working_circles=True,
+    )
+    figure = Figure(figsize=(10.0, 7.0), dpi=100)
+    axes = figure.add_subplot(111)
+    draw_gear_pair(axes, layout, options)
+
     assert len(_circles(axes)) == 10
     for placement in (layout.pinion, layout.wheel):
         geometry = placement.geometry
@@ -97,9 +112,22 @@ def test_center_distance_is_dimensioned(drawn, layout) -> None:
     texts = [text.get_text() for text in axes.texts]
     distance = f"{layout.center_distance_mm:.3f}"
     assert any("a′ =" in text and distance in text for text in texts)
-    gear_labels = [text for text in texts if text.startswith(("小齿轮", "大齿轮"))]
-    assert len(gear_labels) == 2
-    assert all("\n$z" in text and "\n$x" in text for text in gear_labels)
+    parameter_labels = [text for text in texts if text.startswith("$z")]
+    assert len(parameter_labels) == 2
+    assert all("\n$x" in text for text in parameter_labels)
+
+
+def test_gear_names_are_not_drawn(drawn) -> None:
+    _, axes = drawn
+    texts = [text.get_text() for text in axes.texts]
+    assert not any("小齿轮" in text or "大齿轮" in text for text in texts)
+
+
+def test_the_required_annotations_remain(drawn) -> None:
+    _, axes = drawn
+    texts = [text.get_text() for text in axes.texts]
+    assert {"$O_1$", "$O_2$", "P"} <= set(texts)
+    assert any("a′ =" in text for text in texts)
 
 
 def test_chinese_labels_use_an_installed_chinese_font(drawn) -> None:
@@ -143,15 +171,33 @@ def test_pitch_point_is_marked(drawn, layout) -> None:
     assert "P" in [text.get_text() for text in axes.texts]
 
 
-def test_legend_lists_every_circle_family_and_the_pitch_point(drawn) -> None:
+def test_default_legend_only_lists_the_pitch_point(drawn) -> None:
     _, axes = drawn
     legend = axes.get_legend()
     assert legend is not None
+    assert [text.get_text() for text in legend.get_texts()] == ["节点 $P$"]
+
+
+def test_legend_lists_only_the_enabled_circle_families(layout) -> None:
+    options = DrawingOptions(
+        show_tip_circles=True,
+        show_root_circles=True,
+        show_reference_circles=True,
+        show_base_circles=False,
+        show_working_circles=True,
+    )
+    figure = Figure(figsize=(10.0, 7.0), dpi=100)
+    axes = figure.add_subplot(111)
+    draw_gear_pair(axes, layout, options)
+
+    legend = axes.get_legend()
+    assert legend is not None
     labels = [text.get_text() for text in legend.get_texts()]
-    assert len(labels) == 6
+    assert len(labels) == 5
     assert labels[-1] == "节点 $P$"
-    for fragment in ("齿顶圆", "齿根圆", "分度圆", "基圆", "节圆"):
+    for fragment in ("齿顶圆", "齿根圆", "分度圆", "节圆"):
         assert any(fragment in label for label in labels)
+    assert not any("基圆" in label for label in labels)
 
 
 def test_all_profile_points_are_inside_the_view(drawn, layout) -> None:
@@ -201,7 +247,11 @@ def test_update_gear_pair_rejects_non_layout(drawn) -> None:
 
 def test_can_hide_layers(layout) -> None:
     options = DrawingOptions(
+        show_tip_circles=True,
+        show_root_circles=True,
+        show_reference_circles=True,
         show_base_circles=False,
+        show_working_circles=True,
         show_mesh_point=False,
         show_center_distance=False,
         show_legend=False,
@@ -221,7 +271,7 @@ def test_can_hide_layers(layout) -> None:
 def test_default_options_are_used_when_omitted(layout) -> None:
     figure = Figure(figsize=(10.0, 7.0), dpi=100)
     draw_gear_pair(figure.add_subplot(111), layout)
-    assert len(_circles(figure.axes[0])) == 10
+    assert _circles(figure.axes[0]) == []
 
 
 # ---------------------------------------------------------------------------
