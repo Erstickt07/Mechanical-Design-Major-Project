@@ -18,10 +18,27 @@ sys.setrecursionlimit(max(sys.getrecursionlimit(), 5000))
 
 root = Path(SPECPATH).parent
 
+
+def _qt_runtime_binaries() -> list[tuple[str, str]]:
+    """Bundle the Qt binding DLLs that conda keeps outside the packages.
+
+    On a conda install ``pyside6`` and ``shiboken6`` ship their runtime DLLs
+    in ``Library/bin`` instead of the package directories, where PyInstaller
+    does not look for them.  Without these two files the frozen program stops
+    with ``DLL load failed while importing Shiboken``.
+    """
+    if sys.platform != "win32":
+        return []
+    tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+    bin_dir = Path(sys.prefix) / "Library" / "bin"
+    names = (f"pyside6.{tag}-win_amd64.dll", f"shiboken6.{tag}-win_amd64.dll")
+    return [(str(bin_dir / name), ".") for name in names if (bin_dir / name).is_file()]
+
+
 analysis = Analysis(
     [str(root / "src" / "main.py")],
     pathex=[str(root)],
-    binaries=[],
+    binaries=_qt_runtime_binaries(),
     datas=[],
     # The canvas imports this backend by name; PyInstaller looks for such
     # imports itself, this entry makes sure it is kept.
