@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+- Show only the tooth profiles, pitch point, centre distance and z/x parameter labels in the main drawing; hide all reference circles and the “小齿轮/大齿轮” gear-name labels (#54, #55).
+- Keep the circle and legend switches for a future detail view, and make the default legend match the clean main view (#55).
+- Bundle the conda PySide6/Shiboken runtime DLLs in the PyInstaller spec, so a local build starts outside the development shell; `build/` and `dist/` remain ignored.
+
 ## [0.5.0] - 2026-12-10
 
 - Remove PyQt6 from the `mdmp` environment and close #35; record the closure in the final report and the README status.
