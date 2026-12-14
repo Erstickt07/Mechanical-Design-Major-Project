@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
@@ -231,6 +231,37 @@ class TestAssignmentPair:
         assert report.pinion_bending.fatigue_limit_mpa == pytest.approx(528.44)
         assert report.contact.safety_factor == 1.0
         assert report.pinion_bending.safety_factor == 1.4
+
+    def test_material_fatigue_fields_are_descriptive_only(self) -> None:
+        design = default_design_input()
+        baseline = strength_check(design)
+        altered = replace(
+            design,
+            pinion_material=replace(
+                design.pinion_material,
+                contact_fatigue_limit_mpa=1200.0,
+                bending_fatigue_limit_mpa=900.0,
+            ),
+            wheel_material=replace(
+                design.wheel_material,
+                contact_fatigue_limit_mpa=1100.0,
+                bending_fatigue_limit_mpa=800.0,
+            ),
+        )
+        # The fields are a descriptive snapshot; editing them cannot change
+        # the check, which reads appendix A.7.
+        assert strength_check(altered) == baseline
+
+        # Explicit StrengthOptions values remain the only override path.
+        overridden = strength_check(
+            altered,
+            options=StrengthOptions(
+                contact_fatigue_limits_mpa=(700.0, 600.0),
+                bending_fatigue_limits_mpa=(600.0, 400.0),
+            ),
+        )
+        assert overridden.contact.fatigue_limits_mpa == (700.0, 600.0)
+        assert tuple(item.fatigue_limit_mpa for item in overridden.bending) == (600.0, 400.0)
 
 
 # ---------------------------------------------------------------------------
