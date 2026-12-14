@@ -53,6 +53,11 @@ def _circle_radii(axes, center: tuple[float, float]) -> set[float]:
     }
 
 
+def _inset(axes):
+    assert len(axes.child_axes) == 1
+    return axes.child_axes[0]
+
+
 # ---------------------------------------------------------------------------
 # Content
 # ---------------------------------------------------------------------------
@@ -79,6 +84,71 @@ def test_profiles_are_the_layout_points(drawn, layout) -> None:
 def test_default_main_view_has_no_construction_circles(drawn) -> None:
     _, axes = drawn
     assert _circles(axes) == []
+
+
+def test_mesh_zoom_shows_all_reference_circles_only_in_the_inset(drawn, layout) -> None:
+    _, axes = drawn
+    inset = _inset(axes)
+
+    assert inset.get_title().startswith("节点 P 局部放大")
+    assert _circles(axes) == []
+    assert len(_circles(inset)) == 10
+    assert len(_polygons(inset)) == 2
+    for placement in (layout.pinion, layout.wheel):
+        geometry = placement.geometry
+        expected = [
+            geometry.tip_diameter_mm / 2.0,
+            geometry.root_diameter_mm / 2.0,
+            geometry.reference_diameter_mm / 2.0,
+            geometry.base_diameter_mm / 2.0,
+            geometry.working_pitch_diameter_mm / 2.0,
+        ]
+        assert sorted(_circle_radii(inset, placement.center_mm)) == pytest.approx(
+            sorted(expected),
+            abs=1e-9,
+        )
+
+    markers = [line for line in inset.lines if line.get_marker() == "o"]
+    assert len(markers) == 1
+    assert np.allclose(markers[0].get_xdata(), [layout.pitch_point_mm[0]])
+    assert np.allclose(markers[0].get_ydata(), [layout.pitch_point_mm[1]])
+    assert "P" in [text.get_text() for text in inset.texts]
+    assert inset.get_legend() is not None
+    assert len(inset.get_legend().get_texts()) == 5
+
+
+def test_mesh_zoom_inset_does_not_cover_the_wheel_or_legend(drawn, layout) -> None:
+    figure, axes = drawn
+    figure.canvas.draw()
+    inset = _inset(axes)
+    inset_box = inset.get_window_extent()
+    wheel_top = axes.transData.transform(
+        (layout.wheel.center_mm[0], layout.wheel.tip_radius_mm)
+    )[1]
+    assert inset_box.y0 > wheel_top
+
+    legend = axes.get_legend()
+    assert legend is not None
+    assert inset_box.x1 < legend.get_window_extent().x0
+
+
+def test_mesh_zoom_can_be_disabled(drawn) -> None:
+    _, axes = drawn
+    figure = Figure(figsize=(10.0, 7.0), dpi=100)
+    plain = figure.add_subplot(111)
+    draw_gear_pair(plain, meshing_layout(ASSIGNMENT_PAIR), DrawingOptions(show_mesh_zoom=False))
+    assert plain.child_axes == []
+    assert plain.get_ylim()[1] < axes.get_ylim()[1]
+
+
+def test_update_gear_pair_refreshes_the_inset_too(drawn) -> None:
+    _, axes = drawn
+    inset = _inset(axes)
+    rotated = meshing_layout(ASSIGNMENT_PAIR, pinion_rotation_rad=0.4)
+    update_gear_pair(axes, rotated)
+    outlines = {patch.get_gid(): patch for patch in _polygons(inset)}
+    assert np.allclose(outlines["pinion-profile-inset"].get_xy()[:-1], rotated.pinion.points_mm)
+    assert np.allclose(outlines["wheel-profile-inset"].get_xy()[:-1], rotated.wheel.points_mm)
 
 
 def test_circle_radii_come_from_the_geometry_in_a_detail_view(layout) -> None:

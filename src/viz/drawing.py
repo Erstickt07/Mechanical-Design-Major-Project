@@ -12,7 +12,7 @@ figure manager.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from matplotlib import rcParams
 from matplotlib.axes import Axes
@@ -55,8 +55,16 @@ _REFERENCE_STYLE = {"linestyle": "-.", "linewidth": 0.9}
 _BASE_STYLE = {"linestyle": "--", "linewidth": 0.9}
 _WORKING_STYLE = {"linestyle": (0, (5, 2)), "linewidth": 1.0}
 
-#: Artist ids used by :func:`update_gear_pair` to find the two outlines.
-_PROFILE_GIDS = ("pinion-profile", "wheel-profile")
+#: Artist ids used by :func:`update_gear_pair` to find the outlines.  The
+#: inset carries its own copies so animation can refresh both views.
+_MAIN_PROFILE_GIDS = ("pinion-profile", "wheel-profile")
+_INSET_PROFILE_GIDS = ("pinion-profile-inset", "wheel-profile-inset")
+_PROFILE_GIDS = _MAIN_PROFILE_GIDS + _INSET_PROFILE_GIDS
+
+#: Default position and size of the mesh-point detail view, in axes fractions.
+_MESH_ZOOM_BOUNDS = (0.56, 0.73, 0.42, 0.24)
+#: Extra head-room above the wheel so the detail view cannot cover a tooth.
+_MESH_ZOOM_HEADROOM_FACTOR = 1.20
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +84,17 @@ class DrawingOptions:
     show_center_marks: bool = True
     show_center_distance: bool = True
     show_mesh_point: bool = True
+    #: Add a detail view around the pitch point.  The main view keeps its
+    #: circles hidden; the inset is the only place where they are shown.
+    show_mesh_zoom: bool = True
+    #: Magnification of the detail view relative to the main view.  A value of
+    #: 4 means one millimetre in the main view becomes four on screen.
+    mesh_zoom_factor: float = 4.0
+    #: Optional width of the detail view in millimetres.  When omitted the
+    #: width follows from :attr:`mesh_zoom_factor`; the height is half of it.
+    mesh_zoom_window_mm: float | None = None
+    #: ``(left, bottom, width, height)`` of the detail view in axes fractions.
+    mesh_zoom_bounds: tuple[float, float, float, float] = _MESH_ZOOM_BOUNDS
     #: Show the ``z``/``x`` parameter labels (the gear names are not drawn).
     show_gear_labels: bool = True
     show_legend: bool = True
@@ -126,12 +145,15 @@ def draw_gear_pair(
     if options.show_mesh_point:
         _draw_mesh_point(axes, layout, options)
 
-    _set_view(axes, layout)
+    _set_view(axes, layout, options)
     axes.set_aspect("equal", adjustable="box")
     axes.set_axis_off()
     title = options.title if options.title is not None else _default_title(layout)
     if title:
         axes.set_title(title, fontsize=options.font_size + 2.0, color=_OUTLINE_COLOR)
+
+    if options.show_mesh_zoom:
+        _draw_mesh_zoom(axes, layout, options)
 
     if options.show_legend:
         handles = _legend_handles(options)
@@ -171,16 +193,28 @@ def update_gear_pair(axes: Axes, layout: MeshingLayout) -> None:
     _require_layout(layout)
     outlines = {
         patch.get_gid(): patch
-        for patch in axes.patches
+        for owner in (axes, *axes.child_axes)
+        for patch in owner.patches
         if isinstance(patch, Polygon) and patch.get_gid() in _PROFILE_GIDS
     }
-    missing = sorted(set(_PROFILE_GIDS) - set(outlines))
+    missing = sorted(set(_MAIN_PROFILE_GIDS) - set(outlines))
     if missing:
         raise ValueError(
             f"axes do not contain a gear-pair drawing (missing {missing})"
         )
-    outlines["pinion-profile"].set_xy(layout.pinion.points_mm)
-    outlines["wheel-profile"].set_xy(layout.wheel.points_mm)
+    for gid, placement in zip(
+        _MAIN_PROFILE_GIDS,
+        (layout.pinion, layout.wheel),
+        strict=True,
+    ):
+        outlines[gid].set_xy(placement.points_mm)
+    for gid, placement in zip(
+        _INSET_PROFILE_GIDS,
+        (layout.pinion, layout.wheel),
+        strict=True,
+    ):
+        if gid in outlines:
+            outlines[gid].set_xy(placement.points_mm)
 
 
 # ---------------------------------------------------------------------------
@@ -353,7 +387,124 @@ def _draw_mesh_point(axes: Axes, layout: MeshingLayout, options: DrawingOptions)
     )
 
 
-def _set_view(axes: Axes, layout: MeshingLayout) -> None:
+def _draw_mesh_zoom(
+    axes: Axes,
+    layout: MeshingLayout,
+    options: DrawingOptions,
+) -> None:
+    """Draw the pitch-point detail view in the top-right corner.
+
+    The main view deliberately hides every construction circle.  This inset is
+    the one place where the five circle families are shown, together with both
+    tooth outlines and the pitch point, so the mesh can still be checked.
+    """
+    bounds = options.mesh_zoom_bounds
+    if len(bounds) != 4 or not all(0.0 <= value <= 1.0 for value in bounds):
+        raise ValidationError(
+            "mesh_zoom_bounds",
+            "must be (left, bottom, width, height) in axes fractions",
+        )
+    if bounds[2] <= 0.0 or bounds[3] <= 0.0:
+        raise ValidationError("mesh_zoom_bounds", "width and height must be positive")
+
+    main_width = axes.get_xlim()[1] - axes.get_xlim()[0]
+    if options.mesh_zoom_window_mm is None:
+        if not options.mesh_zoom_factor > 0.0:
+            raise ValidationError("mesh_zoom_factor", "must be positive")
+        width_mm = main_width * bounds[2] / options.mesh_zoom_factor
+    else:
+        width_mm = options.mesh_zoom_window_mm
+        if not width_mm > 0.0:
+            raise ValidationError("mesh_zoom_window_mm", "must be positive")
+    if not width_mm > 0.0:
+        raise ValidationError("mesh_zoom_window_mm", "must be positive")
+    height_mm = width_mm / 2.0
+
+    inset = axes.inset_axes(bounds, zorder=20)
+    inset.set_facecolor("white")
+    inset.patch.set_alpha(1.0)
+
+    detail_options = replace(
+        options,
+        show_tip_circles=True,
+        show_root_circles=True,
+        show_reference_circles=True,
+        show_base_circles=True,
+        show_working_circles=True,
+        show_center_marks=False,
+        show_center_distance=False,
+        show_mesh_point=options.show_mesh_point,
+        show_gear_labels=False,
+        show_legend=False,
+        show_mesh_zoom=False,
+        title=None,
+        font_size=max(9.0, options.font_size - 0.5),
+    )
+    for role, placement in (("pinion", layout.pinion), ("wheel", layout.wheel)):
+        inset.add_patch(
+            Polygon(
+                placement.points_mm,
+                closed=True,
+                facecolor=_FACE_COLOR,
+                edgecolor=_OUTLINE_COLOR,
+                linewidth=0.8,
+                joinstyle="round",
+                zorder=1,
+                gid=f"{role}-profile-inset",
+            )
+        )
+        _draw_circles(inset, placement, detail_options)
+    _draw_mesh_point(inset, layout, detail_options)
+
+    point_x, point_y = layout.pitch_point_mm
+    inset.set_xlim(point_x - width_mm / 2.0, point_x + width_mm / 2.0)
+    inset.set_ylim(point_y - height_mm / 2.0, point_y + height_mm / 2.0)
+    inset.set_aspect("equal", adjustable="box")
+    inset.set_xticks([])
+    inset.set_yticks([])
+    inset.tick_params(length=0.0, labelbottom=False, labelleft=False)
+    for spine in inset.spines.values():
+        spine.set_color(_DIMENSION_COLOR)
+        spine.set_linewidth(0.8)
+    inset.set_title(
+        "节点 P 局部放大",
+        fontsize=max(9.0, options.font_size - 0.5),
+        color=_DIMENSION_COLOR,
+        pad=4.0,
+    )
+    inset.legend(
+        handles=_mesh_zoom_legend_handles(),
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.06),
+        ncol=5,
+        frameon=False,
+        fontsize=6.5,
+        handlelength=1.2,
+        columnspacing=0.8,
+        handletextpad=0.3,
+        borderaxespad=0.0,
+    )
+
+
+def _mesh_zoom_legend_handles() -> list[Line2D]:
+    entries = (
+        ("$d_a$", _TIP_STYLE, _TIP_COLOR),
+        ("$d_f$", _ROOT_STYLE, _ROOT_COLOR),
+        ("$d$", _REFERENCE_STYLE, _REFERENCE_COLOR),
+        ("$d_b$", _BASE_STYLE, _BASE_COLOR),
+        ("$d'$", _WORKING_STYLE, _WORKING_COLOR),
+    )
+    return [
+        Line2D([], [], color=color, label=label, **style)
+        for label, style, color in entries
+    ]
+
+
+def _set_view(
+    axes: Axes,
+    layout: MeshingLayout,
+    options: DrawingOptions = DEFAULT_DRAWING_OPTIONS,
+) -> None:
     pinion_radius = layout.pinion.tip_radius_mm
     wheel_radius = layout.wheel.tip_radius_mm
     distance = layout.center_distance_mm
@@ -363,6 +514,10 @@ def _set_view(axes: Axes, layout: MeshingLayout) -> None:
     x_low = -pinion_radius - margin
     x_high = distance + wheel_radius + margin
     y_high = max(pinion_radius, wheel_radius) + margin
+    if options.show_mesh_zoom:
+        # The inset sits in the top-right corner; reserve a band above the
+        # largest tip circle so it never covers a tooth.
+        y_high += _MESH_ZOOM_HEADROOM_FACTOR * max(pinion_radius, wheel_radius)
     dimension_y = -max(pinion_radius, wheel_radius) - margin - 0.10 * span
     y_low = dimension_y - 0.08 * span
     axes.set_xlim(x_low, x_high)
