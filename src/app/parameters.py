@@ -234,8 +234,10 @@ FIELD_SPECS: tuple[FieldSpec, ...] = (
 
 PATHS: tuple[str, ...] = tuple(spec.path for spec in FIELD_SPECS)
 
-# ``StrengthOptions`` fields that the form does not edit: fatigue-limit
-# overrides would silently bypass the appendix A.7 database.
+# ``StrengthOptions`` fields that the form does not edit: exposing these
+# overrides next to the A.7-derived material fields would blur which value is
+# authoritative.  The check reads A.7 unless a script sets an override
+# explicitly.
 UNEXPOSED_OPTION_FIELDS: tuple[str, ...] = (
     "contact_fatigue_limits_mpa",
     "bending_fatigue_limits_mpa",
@@ -386,8 +388,9 @@ def _build_once(values: Mapping[str, object]) -> tuple[GearDesignInput, Strength
         name = parsed[f"{prefix}.name"]
         hardness = parsed[f"{prefix}.hardness_hbs"]
         try:
-            # The strength check reads the limits from appendix A.7; keep the
-            # material record consistent with the values that check will use.
+            # The strength check reads the limits from appendix A.7.  Store the
+            # same values on the material record as a descriptive snapshot so
+            # the three representations cannot drift in the form path.
             contact_limit, bending_limit = fatigue_limits(str(name), float(hardness))
             _check_hardness_range(str(name), float(hardness))
         except ValidationError as exc:

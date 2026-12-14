@@ -59,8 +59,9 @@ def test_strength_failure_names_the_stage() -> None:
     design = default_design_input()
     design = replace(
         design,
-        # The limits are set directly, as a script could do; the strength
-        # check still reads them from the database and rejects the name.
+        # The limits are set directly, as a script could do; they are only a
+        # descriptive snapshot, so the strength check still reads the database
+        # and rejects the name.
         wheel_material=replace(
             design.wheel_material,
             name="20CrMnTi",
