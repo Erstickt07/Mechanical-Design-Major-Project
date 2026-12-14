@@ -157,7 +157,7 @@ tests/           pytest suite
 
 ## Status
 
-All seven milestones (M1–M7) are complete.  The suite has 423 passing tests
+All seven milestones (M1–M7) are complete.  The current suite has 432 passing tests
 and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
 (#12), the defense notes and the test/CI hardening (#11); the manual is in
 [docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
