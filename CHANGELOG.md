@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Add a pitch-point detail view in the upper-right of the drawing: both tooth outlines, the pitch point `P`, all five reference-circle families and a compact circle legend; the main view stays clean and animation refreshes both views (#56).
 - Show only the tooth profiles, pitch point, centre distance and z/x parameter labels in the main drawing; hide all reference circles and the “小齿轮/大齿轮” gear-name labels (#54, #55).
 - Keep the circle and legend switches for a future detail view, and make the default legend match the clean main view (#55).
 - Bundle the conda PySide6/Shiboken runtime DLLs in the PyInstaller spec, so a local build starts outside the development shell; `build/` and `dist/` remain ignored.
