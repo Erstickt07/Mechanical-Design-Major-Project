@@ -33,11 +33,16 @@ from .validation import (
 
 @dataclass(frozen=True, slots=True)
 class GearMaterial:
-    """Material properties used by the strength checks.
+    """Material properties of one gear.
 
-    ``contact_fatigue_limit_mpa`` and ``bending_fatigue_limit_mpa`` are the
-    reference values read from textbook figures 10-21 and 10-20 for the stated
-    hardness.  They can be overridden for other materials.
+    ``contact_fatigue_limit_mpa`` and ``bending_fatigue_limit_mpa`` are a
+    descriptive snapshot of the appendix A.7 MQ/ML mid values at
+    ``hardness_hbs``.  They are kept with the material record for display and
+    export, but :func:`src.core.strength.strength_check` reads the limits from
+    the A.7 database itself (or from an explicit ``StrengthOptions`` override).
+    Changing these two fields therefore does not change the check; use
+    :func:`src.data.tables.fatigue_limits` when the current database value is
+    needed.  The GUI form does not edit them either.
     """
 
     name: str

@@ -14,6 +14,7 @@ from src.data import (
     OperatingConditions,
     ValidationError,
     default_design_input,
+    fatigue_limits,
 )
 
 VALID_PAIR = {
@@ -82,6 +83,12 @@ def test_default_design_input_matches_assignment() -> None:
     assert design.pinion_material.hardness_hbs == 280.0
     assert design.wheel_material.name == "45"
     assert design.wheel_material.hardness_hbs == 240.0
+    # The record carries the A.7 MQ/ML snapshot, not the textbook figure values.
+    for material in (design.pinion_material, design.wheel_material):
+        assert (
+            material.contact_fatigue_limit_mpa,
+            material.bending_fatigue_limit_mpa,
+        ) == pytest.approx(fatigue_limits(material.name, material.hardness_hbs))
     assert design.life_hours == pytest.approx(72000.0)
 
 

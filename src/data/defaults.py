@@ -1,8 +1,9 @@
 """Default inputs for the assignment (textbook example 10-1 / task 5).
 
-Geometry and operating values come from ``docs/题目要求.md``.  Material limits
-are the reference values used by example 10-1 for the same materials and
-hardness (figures 10-20 and 10-21).
+Geometry and operating values come from ``docs/题目要求.md``.  The material
+records carry a descriptive snapshot of the appendix A.7 MQ/ML values at the
+stated hardness; the strength check reads A.7 itself, so these fields document
+the default material but do not enter the calculation.
 """
 
 from __future__ import annotations
@@ -18,8 +19,8 @@ PINION_MATERIAL_40CR = GearMaterial(
     name="40Cr",
     heat_treatment="调质",
     hardness_hbs=280.0,
-    contact_fatigue_limit_mpa=600.0,
-    bending_fatigue_limit_mpa=500.0,
+    contact_fatigue_limit_mpa=648.14,
+    bending_fatigue_limit_mpa=528.44,
     tensile_strength_mpa=700.0,
     yield_strength_mpa=500.0,
 )
@@ -28,8 +29,8 @@ WHEEL_MATERIAL_45 = GearMaterial(
     name="45",
     heat_treatment="调质",
     hardness_hbs=240.0,
-    contact_fatigue_limit_mpa=550.0,
-    bending_fatigue_limit_mpa=320.0,
+    contact_fatigue_limit_mpa=548.06,
+    bending_fatigue_limit_mpa=388.60,
     tensile_strength_mpa=650.0,
     yield_strength_mpa=360.0,
 )
