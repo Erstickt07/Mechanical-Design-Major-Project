@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Define `GearMaterial.contact_fatigue_limit_mpa` / `bending_fatigue_limit_mpa` as a descriptive appendix A.7 snapshot: `strength_check()` keeps reading A.7 (or an explicit `StrengthOptions` override), the default materials now record the A.7 MQ/ML values, and a regression test locks the field changes out of the check (#41).
 - Add a pitch-point detail view in the upper-right of the drawing: both tooth outlines, the pitch point `P`, all five reference-circle families and a compact circle legend; the main view stays clean and animation refreshes both views (#56).
 - Show only the tooth profiles, pitch point, centre distance and z/x parameter labels in the main drawing; hide all reference circles and the “小齿轮/大齿轮” gear-name labels (#54, #55).
 - Keep the circle and legend switches for a future detail view, and make the default legend match the clean main view (#55).
