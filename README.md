@@ -157,7 +157,7 @@ tests/           pytest suite
 
 ## Status
 
-All seven milestones (M1–M7) are complete.  The current suite has 479 passing tests
+All seven milestones (M1–M7) are complete.  The current suite has 480 passing tests
 and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
 (#12), the defense notes and the test/CI hardening (#11); the manual is in
 [docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
@@ -167,8 +167,9 @@ are post-milestone enhancements tracked in issues #29, #30, #28 and #37;
 #46 is closed by writing the shared Chinese labels of the load condition,
 shaft support and gear keys to the CSV and the results panel; #43 is closed by
 replacing the window's regex translation with stable `ValidationError` codes
-and a bilingual catalog (the GUI still renders Chinese); #42 is closed by
-validating every
+and a bilingual catalog (the GUI still renders Chinese); #63 is closed by a
+static test that audits every message code under `src/` against that catalog;
+#42 is closed by validating every
 `StrengthOptions` field in `strength_check()` (the form reuses the same check);
 #41 is closed by defining the
 `GearMaterial` fatigue-limit fields as a descriptive A.7 snapshot that the
