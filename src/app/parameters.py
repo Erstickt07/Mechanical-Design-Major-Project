@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from src.app.messages import translate_message
+from src.app.messages import error_text
 from src.core import StrengthOptions, validate_strength_options
 from src.data import (
     FATIGUE_LIMIT_DATABASE,
@@ -340,19 +340,15 @@ def _parse(spec: FieldSpec, raw: object) -> object:
         return raw
     text = raw.strip()
     if not text:
-        raise ValidationError(spec.path, "form_empty", language="zh")
+        raise ValidationError(spec.path, "form_empty")
     try:
         number = float(text)
     except ValueError:
-        raise ValidationError(
-            spec.path, "form_not_number", {"text": text}, language="zh"
-        ) from None
+        raise ValidationError(spec.path, "form_not_number", {"text": text}) from None
     if spec.kind is int:
         if number.is_integer():
             return int(number)
-        raise ValidationError(
-            spec.path, "form_not_integer", {"text": text}, language="zh"
-        )
+        raise ValidationError(spec.path, "form_not_integer", {"text": text})
     return number
 
 
@@ -375,7 +371,6 @@ def _check_hardness_range(name: str, hardness: float) -> None:
                 "maximum": category.hardness_max,
                 "unit": category.unit,
             },
-            language="zh",
         )
 
 
@@ -448,7 +443,7 @@ def collect_errors(values: Mapping[str, object]) -> tuple[FieldError, ...]:
             _build_once(work)
         except ValidationError as exc:
             path = path_for_field(exc.field)
-            errors.append(FieldError(path, exc.field, translate_message(exc.message)))
+            errors.append(FieldError(path, exc.field, error_text(exc)))
             if path is None or path in replaced or path not in ASSIGNMENT_VALUES:
                 break
             replaced.add(path)

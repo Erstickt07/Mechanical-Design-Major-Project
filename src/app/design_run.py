@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from src.app.messages import error_text
 from src.app.parameters import path_for_field
 from src.core import (
     GearPairGeometry,
@@ -87,7 +88,7 @@ def run_design(
         try:
             layout = meshing_layout(geometry, profiles=gear_profiles(geometry))
         except Exception as exc:
-            drawing_error = str(exc)
+            drawing_error = error_text(exc)
 
     return DesignResult(
         design=design,

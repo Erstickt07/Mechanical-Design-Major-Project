@@ -115,8 +115,6 @@ def test_a_profile_failure_keeps_the_numerical_results(monkeypatch: pytest.Monke
     monkeypatch.setattr(design_run, "gear_profiles", explode)
     result = run_design(default_design_input())
     assert result.layout is None
-    assert result.drawing_error == (
-        "profile: the tooth space vanishes at the root circle; reduce the profile shift"
-    )
+    assert result.drawing_error == "齿根圆处齿槽消失，请减小变位系数"
     assert result.geometry.center_distance_mm == pytest.approx(144.917, abs=1e-3)
     assert result.strength.satisfied
