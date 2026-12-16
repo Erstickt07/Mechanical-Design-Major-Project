@@ -121,6 +121,13 @@ pytest
 ruff check .
 ```
 
+On Windows with a non-ASCII repository path, the test configuration
+(`tests/conftest.py`) moves pytest's cache to a temporary directory. If pytest
+still reports that it cannot write `.pytest_cache`, run
+`pytest -q -p no:cacheprovider` (or set `PYTEST_ADDOPTS=-p no:cacheprovider`).
+The cache is only used by `--lf` and similar options and does not affect test
+results.
+
 The suite is organised per module: the model, tables, forces and strength
 tests pin down the numbers, and the `test_viz_*` / `test_app_main_window`
 tests pin down what the figure, canvas, animation, parameter form, result
@@ -169,7 +176,8 @@ shaft support and gear keys to the CSV and the results panel; #43 is closed by
 replacing the window's regex translation with stable `ValidationError` codes
 and a bilingual catalog (the GUI still renders Chinese); #63 is closed by a
 static test that audits every message code under `src/` against that catalog;
-#42 is closed by validating every
+#64 is closed by removing the unused `qt_api` pytest option and keeping the
+cache out of non-ASCII Windows paths; #42 is closed by validating every
 `StrengthOptions` field in `strength_check()` (the form reuses the same check);
 #41 is closed by defining the
 `GearMaterial` fatigue-limit fields as a descriptive A.7 snapshot that the
