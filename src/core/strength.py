@@ -38,6 +38,7 @@ from math import cos, pi, sin, sqrt
 from typing import Mapping
 
 from src.data.errors import ValidationError
+from src.data.messages import format_message
 from src.data.models import GearDesignInput, GearMaterial
 from src.data.tables import (
     MAX_PRECISION_GRADE,
@@ -104,7 +105,9 @@ def contact_ratio_factors(contact_ratio: float) -> tuple[float, float]:
     ``Z_eps = sqrt((4 - eps_alpha) / 3)`` (eq. 10-9).
     """
     if contact_ratio < 1.0:
-        raise ValidationError("contact_ratio", f"must be at least 1; got {contact_ratio}")
+        raise ValidationError(
+            "contact_ratio", "contact_ratio_below_one", {"contact_ratio": contact_ratio}
+        )
     return 0.25 + 0.75 / contact_ratio, sqrt((4.0 - contact_ratio) / 3.0)
 
 
@@ -195,14 +198,14 @@ def _validate_fatigue_limits(override: object) -> None:
         return
     if not isinstance(override, (tuple, list)) or len(override) != 2:
         raise ValidationError(
-            "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+            "fatigue_limits", "fatigue_limits_invalid", {"override": override}
         )
     for value in override:
         try:
             positive("fatigue_limits", value)
         except ValidationError:
             raise ValidationError(
-                "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+                "fatigue_limits", "fatigue_limits_invalid", {"override": override}
             ) from None
 
 
@@ -214,7 +217,11 @@ def validate_strength_options(options: StrengthOptions) -> None:
     always-passing check.
     """
     if not isinstance(options, StrengthOptions):
-        raise ValidationError("options", f"must be a StrengthOptions; got {type(options).__name__}")
+        raise ValidationError(
+            "options",
+            "wrong_type",
+            {"expected": "StrengthOptions", "actual": type(options).__name__},
+        )
     integer(
         "precision_grade",
         options.precision_grade,
@@ -225,7 +232,7 @@ def validate_strength_options(options: StrengthOptions) -> None:
     canonical_support(options.support)
     if not isinstance(options.speed_increasing, bool):
         raise ValidationError(
-            "speed_increasing", f"must be a boolean; got {options.speed_increasing!r}"
+            "speed_increasing", "boolean_required", {"value": options.speed_increasing}
         )
     positive("contact_safety_factor", options.contact_safety_factor)
     positive("bending_safety_factor", options.bending_safety_factor)
@@ -340,11 +347,13 @@ class StrengthReport:
         """``True`` when both the bending and the contact checks pass."""
         return self.contact.satisfied and all(item.satisfied for item in self.bending)
 
-    def remedies(self) -> tuple[str, ...]:
+    def remedies(self, language: str = "en") -> tuple[str, ...]:
         """Suggested changes for every check that fails, in textbook order.
 
         The quantitative hints hold the load factors and allowables fixed, so
         they are first estimates: re-run the check after changing the design.
+        ``language`` selects the wording; the default English is what reports
+        and exports use, while the GUI asks for Chinese.
         """
         suggestions: list[str] = []
         if not self.contact.satisfied:
@@ -352,21 +361,28 @@ class StrengthReport:
             needed = self.contact.utilisation ** (2.0 / 3.0)
             diameter = self.forces.pitch_diameter_mm
             suggestions.append(
-                "Contact fatigue fails: use a material or heat treatment with a higher "
-                "sigma_Hlim, increase the face width, or increase the diameter; at the "
-                "current phi_d the reference diameter should grow from "
-                f"{diameter:.2f} mm to about {diameter * needed:.2f} mm."
+                format_message(
+                    "remedy_contact",
+                    {"diameter": diameter, "grown": diameter * needed},
+                    language=language,
+                )
             )
         for item in self.bending:
             if item.satisfied:
                 continue
             suggestions.append(
-                f"Bending fatigue of the {item.gear} fails (sigma_F = {item.stress_mpa:.1f} MPa "
-                f"> [sigma_F] = {item.allowable_mpa:.1f} MPa): increase the module or face width, "
-                "use a positive profile shift, or a material with a higher sigma_Flim; "
-                # ``sigma_F`` scales as ``m^(-2)`` (``F_t`` and ``b m`` both follow ``m``).
-                "with the current tooth numbers the module should grow by a factor of about "
-                f"{sqrt(item.utilisation):.3f}."
+                format_message(
+                    "remedy_bending",
+                    {
+                        "gear": format_message(f"gear_{item.gear}", language=language),
+                        # ``sigma_F`` scales as ``m^(-2)`` (``F_t`` and
+                        # ``b m`` both follow ``m``).
+                        "stress": item.stress_mpa,
+                        "allowable": item.allowable_mpa,
+                        "factor": sqrt(item.utilisation),
+                    },
+                    language=language,
+                )
             )
         return tuple(suggestions)
 
@@ -461,10 +477,16 @@ def strength_check(
     see :class:`StrengthOptions`.
     """
     if not isinstance(design, GearDesignInput):
-        raise ValidationError("design", f"must be a GearDesignInput; got {type(design).__name__}")
+        raise ValidationError(
+            "design",
+            "wrong_type",
+            {"expected": "GearDesignInput", "actual": type(design).__name__},
+        )
     if geometry is not None and not isinstance(geometry, GearPairGeometry):
         raise ValidationError(
-            "geometry", f"must be a GearPairGeometry; got {type(geometry).__name__}"
+            "geometry",
+            "wrong_type",
+            {"expected": "GearPairGeometry", "actual": type(geometry).__name__},
         )
     options = StrengthOptions() if options is None else options
     validate_strength_options(options)

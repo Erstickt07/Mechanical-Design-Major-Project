@@ -61,7 +61,8 @@ class GearDrawingCanvas(FigureCanvasQTAgg):
         if not isinstance(layout, MeshingLayout):
             raise ValidationError(
                 "layout",
-                f"must be a MeshingLayout; got {type(layout).__name__}",
+                "wrong_type",
+                {"expected": "MeshingLayout", "actual": type(layout).__name__},
             )
         self._layout = layout
         self._redraw()
@@ -74,7 +75,7 @@ class GearDrawingCanvas(FigureCanvasQTAgg):
         Returns the layout that is now displayed.
         """
         if self._layout is None:
-            raise ValidationError("layout", "the canvas has no layout to rotate")
+            raise ValidationError("layout", "canvas_no_layout")
         angle = finite_number("angle_rad", angle_rad)
         layout = meshing_layout(
             self._layout.pair,

@@ -152,7 +152,8 @@ def _require_pair(pair: object) -> None:
     if not isinstance(pair, GearPairGeometry):
         raise ValidationError(
             "gear_pair",
-            f"must be a GearPairGeometry; got {type(pair).__name__}",
+            "wrong_type",
+            {"expected": "GearPairGeometry", "actual": type(pair).__name__},
         )
 
 
@@ -161,14 +162,14 @@ def _require_profiles(
     profiles: object,
 ) -> tuple[GearProfile, GearProfile]:
     if not isinstance(profiles, Sequence) or len(profiles) != 2:
-        raise ValidationError("profiles", "must be a (pinion, wheel) pair of GearProfile")
+        raise ValidationError("profiles", "profiles_not_pair")
     pinion, wheel = profiles
     if not isinstance(pinion, GearProfile) or not isinstance(wheel, GearProfile):
-        raise ValidationError("profiles", "must contain GearProfile objects")
+        raise ValidationError("profiles", "profiles_wrong_type")
     if pinion.geometry != pair.pinion or wheel.geometry != pair.wheel:
         raise ValidationError(
             "profiles",
-            "the profiles belong to a different gear pair than the one being placed",
+            "profiles_mismatch",
         )
     return pinion, wheel
 
@@ -181,7 +182,7 @@ def _placed_points(
     """Rotate the profile by *rotation_rad* and translate it to *center_mm*."""
     profile = np.asarray(points, dtype=float)
     if profile.ndim != 2 or profile.shape[1] != 2:
-        raise ValidationError("points", f"must be an (n, 2) array; got {profile.shape}")
+        raise ValidationError("points", "points_shape", {"shape": profile.shape})
     cosine, sine = cos(rotation_rad), sin(rotation_rad)
     placed = np.empty_like(profile)
     placed[:, 0] = profile[:, 0] * cosine - profile[:, 1] * sine + center_mm[0]

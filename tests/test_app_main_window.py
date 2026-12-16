@@ -149,12 +149,14 @@ def test_calculate_key_works_while_the_parameter_panel_is_hidden(qt_app) -> None
 def test_a_failure_of_one_field_opens_the_parameter_panel(qt_app) -> None:
     window = MainWindow()
     window.parameters_action.setChecked(False)
-    failure = DesignFailure("strength check", ValidationError("pinion_teeth", "boom"))
+    failure = DesignFailure(
+        "strength check", ValidationError("pinion_teeth", "not_positive", {"number": 0})
+    )
 
     window.show_failure(failure)
 
     assert window.dock.isVisibleTo(window)
-    assert "boom" in window.input_panel.error_text()
+    assert "必须大于 0" in window.input_panel.error_text()
     assert "gear_pair.pinion_teeth" in window.input_panel.invalid_paths()
 
 
@@ -419,7 +421,9 @@ def test_main_reports_a_failed_assignment_on_stderr(monkeypatch, capsys, plain_d
     from src import main as entry
 
     def fail(*args, **kwargs):
-        raise DesignFailure("geometry", ValidationError("module_mm", "must be greater than 0"))
+        raise DesignFailure(
+            "geometry", ValidationError("module_mm", "not_positive", {"number": 0})
+        )
 
     monkeypatch.setattr(entry, "run_design", fail)
     assert entry.main(["--export", str(plain_dir)]) == 1

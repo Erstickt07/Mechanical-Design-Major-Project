@@ -16,13 +16,13 @@ from .errors import ValidationError
 def finite_number(field: str, value: object) -> float:
     """Return *value* as a finite float or raise a validation error."""
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise ValidationError(field, f"must be a number; got {value!r}")
+        raise ValidationError(field, "not_number", {"value": value})
     try:
         number = float(value)
     except (OverflowError, ValueError) as exc:
-        raise ValidationError(field, f"must be a finite number; got {value!r}") from exc
+        raise ValidationError(field, "not_finite_number", {"value": value}) from exc
     if not math.isfinite(number):
-        raise ValidationError(field, f"must be finite; got {value!r}")
+        raise ValidationError(field, "not_finite", {"value": value})
     return number
 
 
@@ -35,12 +35,12 @@ def integer(
 ) -> int:
     """Return *value* as an integer, rejecting booleans and floats."""
     if isinstance(value, bool) or not isinstance(value, numbers.Integral):
-        raise ValidationError(field, f"must be an integer; got {value!r}")
+        raise ValidationError(field, "not_integer", {"value": value})
     number = int(value)
     if minimum is not None and number < minimum:
-        raise ValidationError(field, f"must be at least {minimum}; got {number}")
+        raise ValidationError(field, "below_minimum", {"minimum": minimum, "number": number})
     if maximum is not None and number > maximum:
-        raise ValidationError(field, f"must be at most {maximum}; got {number}")
+        raise ValidationError(field, "above_maximum", {"maximum": maximum, "number": number})
     return number
 
 
@@ -62,7 +62,14 @@ def in_range(
         right = "]" if include_maximum else ")"
         raise ValidationError(
             field,
-            f"must be in {left}{minimum}, {maximum}{right}; got {number}",
+            "out_of_range",
+            {
+                "left": left,
+                "minimum": minimum,
+                "maximum": maximum,
+                "right": right,
+                "number": number,
+            },
         )
     return number
 
@@ -71,7 +78,7 @@ def positive(field: str, value: object) -> float:
     """Return *value* as a strictly positive float."""
     number = finite_number(field, value)
     if number <= 0:
-        raise ValidationError(field, f"must be greater than 0; got {number}")
+        raise ValidationError(field, "not_positive", {"number": number})
     return number
 
 
@@ -79,7 +86,7 @@ def non_negative(field: str, value: object) -> float:
     """Return *value* as a float greater than or equal to zero."""
     number = finite_number(field, value)
     if number < 0:
-        raise ValidationError(field, f"must be greater than or equal to 0; got {number}")
+        raise ValidationError(field, "below_zero", {"number": number})
     return number
 
 
@@ -93,8 +100,8 @@ def optional_positive(field: str, value: object) -> float | None:
 def required_text(field: str, value: object) -> str:
     """Return trimmed non-empty text or raise a validation error."""
     if not isinstance(value, str):
-        raise ValidationError(field, f"must be text; got {type(value).__name__}")
+        raise ValidationError(field, "not_text", {"actual": type(value).__name__})
     text = value.strip()
     if not text:
-        raise ValidationError(field, "must not be empty")
+        raise ValidationError(field, "empty_text")
     return text

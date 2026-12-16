@@ -293,6 +293,22 @@ class TestConclusions:
         assert report.as_dict()["remedies"] == list(remedies)
         assert report.as_dict()["satisfied"] is False
 
+    def test_remedies_can_be_requested_in_chinese(self) -> None:
+        small = GearPairParameters(2.0, 17, 40, 20.0, 0.0, 0.0, 30.0, 30.0)
+        report = strength_check(
+            GearDesignInput(small, PINION_MATERIAL_40CR, WHEEL_MATERIAL_45, EXAMPLE_OPERATING)
+        )
+
+        english = report.remedies()
+        chinese = report.remedies(language="zh")
+
+        assert len(chinese) == len(english) == 3
+        assert chinese[0].startswith("齿面接触疲劳强度不足")
+        assert chinese[1].startswith("小齿轮齿根弯曲疲劳强度不足")
+        assert chinese[2].startswith("大齿轮齿根弯曲疲劳强度不足")
+        # The default report stays English even after the GUI requests Chinese.
+        assert report.as_dict()["remedies"] == list(english)
+
     def test_contact_remedy_estimate_really_passes(self) -> None:
         # Enlarging the pinion by the suggested factor with ``phi_d`` held
         # fixed must clear the contact check (the estimate ignores the change

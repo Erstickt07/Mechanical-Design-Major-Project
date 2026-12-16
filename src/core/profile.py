@@ -122,7 +122,9 @@ def tooth_half_angle_rad(geometry: GearGeometry, radius_mm: float) -> float:
     base = geometry.base_diameter_mm / 2.0
     radius = positive("radius_mm", radius_mm)
     if radius < base:
-        raise ValidationError("radius_mm", f"must be at least the base radius {base}; got {radius}")
+        raise ValidationError(
+            "radius_mm", "radius_below_base", {"base": base, "radius": radius}
+        )
     reference = geometry.reference_diameter_mm
     alpha = geometry.pressure_angle_rad
     alpha_r = acos(base / radius)
@@ -184,7 +186,7 @@ def gear_profile(
     if flank_start_angle >= half_pitch:
         raise ValidationError(
             "profile_shift",
-            "the tooth space vanishes at the root circle; reduce the profile shift",
+            "tooth_space_vanishes",
         )
 
     fillet = None
@@ -236,7 +238,11 @@ def gear_profile(
 
 def _require_gear(geometry: object) -> None:
     if not isinstance(geometry, GearGeometry):
-        raise ValidationError("gear", f"must be a GearGeometry; got {type(geometry).__name__}")
+        raise ValidationError(
+            "gear",
+            "wrong_type",
+            {"expected": "GearGeometry", "actual": type(geometry).__name__},
+        )
 
 
 def _flank_points(geometry: GearGeometry, samples: int, start_radius: float) -> tuple[Point, ...]:

@@ -144,7 +144,8 @@ def inverse_involute(value: float) -> float:
     if not isfinite(value) or value < 0.0:
         raise ValidationError(
             "involute",
-            f"the involute value must be a finite non-negative number; got {value!r}",
+            "involute_invalid",
+            {"value": value},
         )
     if value == 0.0:
         return 0.0
@@ -152,7 +153,7 @@ def inverse_involute(value: float) -> float:
     low = 0.0
     high = _MAX_PRESSURE_ANGLE_RAD
     if involute(high) <= value:
-        raise ValidationError("involute", f"no pressure angle solves inv(a) = {value!r}")
+        raise ValidationError("involute", "no_pressure_angle", {"value": value})
 
     # inv(a) ~ a^3 / 3 near zero; this start is exact for tiny values and
     # harmless elsewhere because the bracket protects the iteration.
@@ -172,7 +173,8 @@ def inverse_involute(value: float) -> float:
         angle = candidate
     raise ValidationError(
         "involute",
-        f"the inverse involute solver did not converge for inv(a) = {value!r}",
+        "inverse_involute_not_converged",
+        {"value": value},
     )
 
 
@@ -180,7 +182,8 @@ def _require_pair(params: object) -> None:
     if not isinstance(params, GearPairParameters):
         raise ValidationError(
             "gear_pair",
-            f"must be a GearPairParameters; got {type(params).__name__}",
+            "wrong_type",
+            {"expected": "GearPairParameters", "actual": type(params).__name__},
         )
 
 
@@ -200,7 +203,7 @@ def working_pressure_angle_rad(params: GearPairParameters) -> float:
     if target < 0.0:
         raise ValidationError(
             "pinion_profile_shift",
-            "the profile shift sum x1 + x2 is too negative for backlash-free meshing",
+            "shift_sum_too_negative",
         )
     return inverse_involute(target)
 
@@ -227,14 +230,14 @@ def _gear_geometry(
 
     if tip <= base:
         raise ValidationError(
-            shift_field, "the tip circle must lie outside the base circle for this tooth count"
+            shift_field, "tip_inside_base"
         )
     tip_alpha = acos(base / tip)
     tip_thickness = tip * (thickness / reference + involute(alpha) - involute(tip_alpha))
     if tip_thickness <= 0.0:
         raise ValidationError(
             shift_field,
-            "the tooth tip would be pointed; reduce the profile shift or add teeth",
+            "pointed_tip",
         )
 
     ratio = cos(alpha) / cos(working_alpha)

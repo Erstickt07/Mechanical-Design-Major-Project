@@ -26,7 +26,7 @@ from src.app.design_run import DesignFailure, DesignResult, run_design
 from src.app.design_worker import DesignWorker
 from src.app.export import save_drawing, write_results_csv
 from src.app.input_panel import InputPanel
-from src.app.messages import describe_failure, error_text, translate_message
+from src.app.messages import describe_failure, error_text
 from src.app.parameters import FieldError, FormValidationError, build_design
 from src.app.results_panel import ResultsPanel
 from src.core import StrengthOptions, gear_pair_geometry
@@ -289,7 +289,7 @@ class MainWindow(QMainWindow):
             self.input_panel.set_run_errors(error.errors)
             paths = {failed.path for failed in error.errors if failed.path}
         elif isinstance(error, DesignFailure) and error.field_path:
-            message = translate_message(error_text(error.error))
+            message = error_text(error.error)
             self.input_panel.set_run_errors((FieldError(error.field_path, "", message),))
             paths = {error.field_path}
         else:
@@ -303,7 +303,7 @@ class MainWindow(QMainWindow):
         message = (
             describe_failure(error)
             if isinstance(error, DesignFailure)
-            else translate_message(error_text(error))
+            else error_text(error)
         )
         self.results_panel.show_failure(message)
         self.show_results()

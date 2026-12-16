@@ -51,7 +51,7 @@ def test_geometry_failure_names_the_stage_and_the_field() -> None:
         run_design(design)
     assert info.value.stage == "geometry"
     assert isinstance(info.value.error, ValidationError)
-    assert "pointed" in str(info.value)
+    assert info.value.error.code == "pointed_tip"
     assert info.value.field_path == "gear_pair.pinion_profile_shift"
 
 
@@ -72,7 +72,7 @@ def test_strength_failure_names_the_stage() -> None:
     with pytest.raises(DesignFailure) as info:
         run_design(design)
     assert info.value.stage == "strength check"
-    assert "no fatigue data" in str(info.value)
+    assert info.value.error.code == "no_fatigue_data"
     # The kernel names "material" for both gears, so the run cannot tell which
     # gear is wrong; the form builder attributes that case itself.
     assert info.value.field_path is None
@@ -110,11 +110,11 @@ def test_unexpected_kernel_error_is_reported_not_lost() -> None:
 
 def test_a_profile_failure_keeps_the_numerical_results(monkeypatch: pytest.MonkeyPatch) -> None:
     def explode(pair: object) -> None:
-        raise ValidationError("profile", "root fillet does not fit")
+        raise ValidationError("profile", "tooth_space_vanishes")
 
     monkeypatch.setattr(design_run, "gear_profiles", explode)
     result = run_design(default_design_input())
     assert result.layout is None
-    assert result.drawing_error == "profile: root fillet does not fit"
+    assert result.drawing_error == "齿根圆处齿槽消失，请减小变位系数"
     assert result.geometry.center_distance_mm == pytest.approx(144.917, abs=1e-3)
     assert result.strength.satisfied
