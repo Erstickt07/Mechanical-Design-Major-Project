@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from src.app.design_run import DesignResult
+from src.app.messages import display_value
 from src.app.parameters import FIELD_SPECS, design_values
 from src.app.result_tables import ResultTable, result_tables
 from src.viz.drawing import DEFAULT_DRAWING_OPTIONS, DrawingOptions, gear_pair_figure
@@ -56,7 +57,10 @@ def format_number(value: object) -> str:
 def result_tables_with_input(result: DesignResult) -> tuple[ResultTable, ...]:
     """Return the tables of the CSV: the input parameters, the results, the verdict."""
     values = design_values(result.design, result.options)
-    parameters = tuple((spec.label, (values[spec.path],)) for spec in FIELD_SPECS)
+    parameters = tuple(
+        (spec.label, (display_value(spec.path, values[spec.path]),))
+        for spec in FIELD_SPECS
+    )
     report = result.strength
     verdict_rows: list[tuple[str, tuple[object, ...]]] = [
         ("齿面接触疲劳校核", ("通过" if report.contact.satisfied else "不通过",)),

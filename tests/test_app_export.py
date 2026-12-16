@@ -73,6 +73,14 @@ def test_the_csv_holds_the_values_of_the_kernel(result) -> None:
     )
 
 
+def test_the_csv_uses_the_form_labels_for_option_keys(result) -> None:
+    table = {(line[0], line[1], line[2]): line[3] for line in rows_of(results_csv(result))}
+
+    assert table[("设计参数", "载荷状态", "数值")] == "均匀平稳"
+    assert table[("设计参数", "轴支承布置", "数值")] == "非对称布置"
+    assert table[("齿面接触疲劳", "控制齿轮（许用应力较小者）", "数值")] == "大齿轮"
+
+
 def test_a_row_with_more_values_than_columns_is_an_error() -> None:
     table = ResultTable("bad", "坏表", ("项目", "数值"), (("一行", (1.0, 2.0)),))
     with pytest.raises(ValueError, match="row '一行' has 2 values"):
