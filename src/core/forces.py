@@ -226,7 +226,7 @@ class MeshForces:
             return self.reference
         if circle == "working":
             return self.working
-        raise ValidationError("circle", f"must be 'working' or 'reference'; got {circle!r}")
+        raise ValidationError("circle", "circle_unknown", {"value": circle})
 
     @property
     def transmission_ratio(self) -> float:
@@ -285,12 +285,17 @@ def mesh_forces(
     if not isinstance(pair, (GearPairGeometry, GearPairParameters)):
         raise ValidationError(
             "pair",
-            f"must be a GearPairGeometry or GearPairParameters; got {type(pair).__name__}",
+            "wrong_type",
+            {
+                "expected": "GearPairGeometry or GearPairParameters",
+                "actual": type(pair).__name__,
+            },
         )
     if not isinstance(operating, OperatingConditions):
         raise ValidationError(
             "operating",
-            f"must be a OperatingConditions; got {type(operating).__name__}",
+            "wrong_type",
+            {"expected": "OperatingConditions", "actual": type(operating).__name__},
         )
 
     geometry = pair if isinstance(pair, GearPairGeometry) else gear_pair_geometry(pair)

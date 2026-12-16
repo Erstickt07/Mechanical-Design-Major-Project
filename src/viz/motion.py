@@ -37,7 +37,8 @@ class MeshingMotion:
         if not isinstance(layout, MeshingLayout):
             raise ValidationError(
                 "layout",
-                f"must be a MeshingLayout; got {type(layout).__name__}",
+                "wrong_type",
+                {"expected": "MeshingLayout", "actual": type(layout).__name__},
             )
         self._layout = layout
         self._profiles = (layout.pinion.profile, layout.wheel.profile)

@@ -92,7 +92,7 @@ class GearMaterial:
         ):
             raise ValidationError(
                 "yield_strength_mpa",
-                "must not exceed tensile_strength_mpa",
+                "yield_above_tensile",
             )
 
 
@@ -289,7 +289,8 @@ class GearDesignInput:
             if not isinstance(value, expected):
                 raise ValidationError(
                     field,
-                    f"must be a {expected.__name__}; got {type(value).__name__}",
+                    "wrong_type",
+                    {"expected": expected.__name__, "actual": type(value).__name__},
                 )
 
     @property

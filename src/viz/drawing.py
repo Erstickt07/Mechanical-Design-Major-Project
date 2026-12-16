@@ -402,22 +402,22 @@ def _draw_mesh_zoom(
     if len(bounds) != 4 or not all(0.0 <= value <= 1.0 for value in bounds):
         raise ValidationError(
             "mesh_zoom_bounds",
-            "must be (left, bottom, width, height) in axes fractions",
+            "mesh_bounds_invalid",
         )
     if bounds[2] <= 0.0 or bounds[3] <= 0.0:
-        raise ValidationError("mesh_zoom_bounds", "width and height must be positive")
+        raise ValidationError("mesh_zoom_bounds", "mesh_zoom_bounds_positive")
 
     main_width = axes.get_xlim()[1] - axes.get_xlim()[0]
     if options.mesh_zoom_window_mm is None:
         if not options.mesh_zoom_factor > 0.0:
-            raise ValidationError("mesh_zoom_factor", "must be positive")
+            raise ValidationError("mesh_zoom_factor", "must_be_positive")
         width_mm = main_width * bounds[2] / options.mesh_zoom_factor
     else:
         width_mm = options.mesh_zoom_window_mm
         if not width_mm > 0.0:
-            raise ValidationError("mesh_zoom_window_mm", "must be positive")
+            raise ValidationError("mesh_zoom_window_mm", "must_be_positive")
     if not width_mm > 0.0:
-        raise ValidationError("mesh_zoom_window_mm", "must be positive")
+        raise ValidationError("mesh_zoom_window_mm", "must_be_positive")
     height_mm = width_mm / 2.0
 
     inset = axes.inset_axes(bounds, zorder=20)
@@ -600,5 +600,6 @@ def _require_layout(layout: object) -> None:
     if not isinstance(layout, MeshingLayout):
         raise ValidationError(
             "layout",
-            f"must be a MeshingLayout; got {type(layout).__name__}",
+            "wrong_type",
+            {"expected": "MeshingLayout", "actual": type(layout).__name__},
         )

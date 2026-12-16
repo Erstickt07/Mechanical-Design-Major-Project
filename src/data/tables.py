@@ -209,19 +209,19 @@ def analytic_tip_form_factors(
     for _ in range(60):
         derivative = 1.0 - a / cos(theta) ** 2
         if abs(derivative) < 1.0e-12:
-            raise ValidationError("profile_shift", "theta iteration is singular")
+            raise ValidationError("profile_shift", "theta_singular")
         residual = theta - a * tan(theta) + h_coefficient
         step = residual / derivative
         theta -= step
         if abs(step) <= 1.0e-12:
             break
     else:
-        raise ValidationError("profile_shift", "theta iteration did not converge")
+        raise ValidationError("profile_shift", "theta_not_converged")
 
     s_fn_star = z * sin(pi / 3.0 - theta) + sqrt(3.0) * (g / cos(theta) - rho_p_star)
     root_denominator = cos(theta) * (z * cos(theta) ** 2 - 2.0 * g)
     if root_denominator <= 0.0:
-        raise ValidationError("profile_shift", "invalid root geometry for this tooth count")
+        raise ValidationError("profile_shift", "invalid_root_geometry")
     rho_f_star = rho_p_star + 2.0 * g * g / root_denominator
 
     if tip_diameter_over_module is None:
@@ -231,7 +231,7 @@ def analytic_tip_form_factors(
     base_ratio = z * cos(alpha)
     if tip_ratio <= base_ratio:
         raise ValidationError(
-            "tip_diameter_over_module", "must exceed the base-circle diameter"
+            "tip_diameter_over_module", "tip_too_small_for_base"
         )
 
     alpha_l = acos(base_ratio / tip_ratio)
@@ -245,13 +245,13 @@ def analytic_tip_form_factors(
         + rho_p_star
     )
     if h_fa_star <= 0.0:
-        raise ValidationError("profile_shift", "non-positive tip load arm")
+        raise ValidationError("profile_shift", "tip_load_arm_non_positive")
 
     y_fa = 6.0 * h_fa_star * cos(alpha_fan) / (s_fn_star**2 * cos(alpha))
     length_ratio = s_fn_star / h_fa_star
     q_s = s_fn_star / (2.0 * rho_f_star)
     if not 1.0 <= q_s < 8.0:
-        raise ValidationError("profile_shift", "qs is outside the valid range [1, 8)")
+        raise ValidationError("profile_shift", "qs_out_of_range")
     y_sa = (1.2 + 0.13 * length_ratio) * q_s ** (1.0 / (1.21 + 2.3 / length_ratio))
     return y_fa, y_sa
 
@@ -351,7 +351,8 @@ def application_factor(
         allowed = ", ".join(sorted(APPLICATION_FACTORS))
         raise ValidationError(
             "load_condition",
-            f"unknown load condition {load_condition!r}; expected one of {allowed}",
+            "unknown_load_condition",
+            {"value": load_condition, "allowed": allowed},
         )
     factor = APPLICATION_FACTORS[canonical]
     if speed_increasing:
@@ -439,7 +440,7 @@ def dynamic_factor(
     """
     velocity = finite_number("pitch_line_velocity_m_s", pitch_line_velocity_m_s)
     if velocity < 0.0:
-        raise ValidationError("pitch_line_velocity_m_s", "must not be negative")
+        raise ValidationError("pitch_line_velocity_m_s", "not_negative")
     grade = integer(
         "precision_grade",
         precision_grade,
@@ -509,7 +510,7 @@ def tooth_load_distribution_factor(
     """
     load_intensity = finite_number("ka_ft_over_b_n_per_mm", ka_ft_over_b_n_per_mm)
     if load_intensity < 0.0:
-        raise ValidationError("ka_ft_over_b_n_per_mm", "must not be negative")
+        raise ValidationError("ka_ft_over_b_n_per_mm", "not_negative")
 
     grade = integer(
         "precision_grade",
@@ -639,7 +640,8 @@ def canonical_support(support: str) -> str:
         allowed = ", ".join(SUPPORT_ARRANGEMENTS)
         raise ValidationError(
             "support",
-            f"unknown support arrangement {support!r}; expected one of {allowed}",
+            "unknown_support_arrangement",
+            {"value": support, "allowed": allowed},
         )
     return key
 
@@ -652,8 +654,8 @@ def _kh_beta_column_index(hardened: bool, support: str, grade: int) -> int:
             return index
     raise ValidationError(
         "precision_grade",
-        f"unsupported combination hardened={hardened}, support={support!r}, "
-        f"grade={grade}; soft grades are 6/7/8 and hardened grades are 5/6",
+        "unsupported_combination",
+        {"hardened": hardened, "support": support, "grade": grade},
     )
 
 
@@ -711,7 +713,7 @@ def tooth_height_mm(
     addendum = positive("addendum_coefficient", addendum_coefficient)
     clearance = finite_number("clearance_coefficient", clearance_coefficient)
     if clearance < 0.0:
-        raise ValidationError("clearance_coefficient", "must not be negative")
+        raise ValidationError("clearance_coefficient", "not_negative")
     return (2.0 * addendum + clearance) * module
 
 
@@ -737,7 +739,7 @@ def bending_tooth_width_distribution_factor(
     """
     kh_value = finite_number("kh_beta", kh_beta)
     if kh_value < 1.0:
-        raise ValidationError("kh_beta", "must be at least 1.0")
+        raise ValidationError("kh_beta", "kh_beta_too_small")
     width = positive("face_width_mm", face_width_mm)
     height = positive("tooth_height_mm", tooth_height_mm)
     ratio = max(width / height, MIN_B_OVER_H_FOR_KF_BETA)
@@ -787,7 +789,7 @@ def life_factor(
     """Return ``KN`` on a figure-10-18/10-19 three-segment curve (appendix A.6)."""
     count = positive("cycles", cycles)
     if mode not in VALID_LIFE_MODES:
-        raise ValidationError("mode", f"expected one of {', '.join(VALID_LIFE_MODES)}")
+        raise ValidationError("mode", "expected_one_of", {"allowed": ", ".join(VALID_LIFE_MODES)})
     if count <= anchors.n0:
         return anchors.k_max
     if count <= anchors.n_c:
@@ -967,7 +969,7 @@ def material_strength_data(
         if target_hardness is None:
             if len(candidates) == 1:
                 return candidates[0]
-            raise ValidationError("hardness_hbs", "is required to select a material row")
+            raise ValidationError("hardness_hbs", "missing_hardness")
         hardness_value = positive("hardness_hbs", target_hardness)
         for row in candidates:
             if abs(row.hardness_hbs - hardness_value) <= _HARDNESS_TOLERANCE_HBS:
@@ -982,20 +984,26 @@ def material_strength_data(
         expected = ", ".join(f"{row.hardness_hbs:g} HBS" for row in candidates)
         raise ValidationError(
             "hardness_hbs",
-            f"no fatigue data for {name!r} at {hardness_value:g} HBS; expected {expected}",
+            "no_fatigue_data_at_hardness",
+            {"name": name, "hardness": hardness_value, "expected": expected},
         )
 
     key = _database_key(normalized)
     if key is None:
         raise ValidationError(
             "material",
-            f"no fatigue data for {name!r}; known materials: "
-            + ", ".join(sorted(MATERIAL_KEY_ALIASES))
-            + ", "
-            + ", ".join(FATIGUE_LIMIT_DATABASE),
+            "no_fatigue_data",
+            {
+                "name": name,
+                "known": (
+                    ", ".join(sorted(MATERIAL_KEY_ALIASES))
+                    + ", "
+                    + ", ".join(FATIGUE_LIMIT_DATABASE)
+                ),
+            },
         )
     if target_hardness is None:
-        raise ValidationError("hardness_hbs", "is required for this material")
+        raise ValidationError("hardness_hbs", "hardness_required")
     hardness_value = positive("hardness_hbs", target_hardness)
     return _category_row(key, hardness_value)
 
@@ -1029,14 +1037,18 @@ def _resolved_limit(
     contact: bool,
 ) -> float:
     if quality not in VALID_QUALITY_GRADES:
-        raise ValidationError("quality", f"expected one of {', '.join(VALID_QUALITY_GRADES)}")
+        raise ValidationError(
+            "quality", "expected_one_of", {"allowed": ", ".join(VALID_QUALITY_GRADES)}
+        )
     row = material_strength_data(material, hardness_hbs)
     category = FATIGUE_LIMIT_DATABASE[row.material_key]
     lines = category.contact if contact else category.bending
     if quality == "MQ_ML_MID":
         return (lines["ML"].value(row.hardness_hbs) + lines["MQ"].value(row.hardness_hbs)) / 2.0
     if quality not in lines:
-        raise ValidationError("quality", f"{row.material_key} has no {quality} line")
+        raise ValidationError(
+            "quality", "no_quality_line", {"material_key": row.material_key, "quality": quality}
+        )
     return lines[quality].value(row.hardness_hbs)
 
 

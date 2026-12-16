@@ -110,11 +110,13 @@ def test_unexpected_kernel_error_is_reported_not_lost() -> None:
 
 def test_a_profile_failure_keeps_the_numerical_results(monkeypatch: pytest.MonkeyPatch) -> None:
     def explode(pair: object) -> None:
-        raise ValidationError("profile", "root fillet does not fit")
+        raise ValidationError("profile", "tooth_space_vanishes")
 
     monkeypatch.setattr(design_run, "gear_profiles", explode)
     result = run_design(default_design_input())
     assert result.layout is None
-    assert result.drawing_error == "profile: root fillet does not fit"
+    assert result.drawing_error == (
+        "profile: the tooth space vanishes at the root circle; reduce the profile shift"
+    )
     assert result.geometry.center_distance_mm == pytest.approx(144.917, abs=1e-3)
     assert result.strength.satisfied

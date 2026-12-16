@@ -104,7 +104,9 @@ def contact_ratio_factors(contact_ratio: float) -> tuple[float, float]:
     ``Z_eps = sqrt((4 - eps_alpha) / 3)`` (eq. 10-9).
     """
     if contact_ratio < 1.0:
-        raise ValidationError("contact_ratio", f"must be at least 1; got {contact_ratio}")
+        raise ValidationError(
+            "contact_ratio", "contact_ratio_below_one", {"contact_ratio": contact_ratio}
+        )
     return 0.25 + 0.75 / contact_ratio, sqrt((4.0 - contact_ratio) / 3.0)
 
 
@@ -195,14 +197,14 @@ def _validate_fatigue_limits(override: object) -> None:
         return
     if not isinstance(override, (tuple, list)) or len(override) != 2:
         raise ValidationError(
-            "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+            "fatigue_limits", "fatigue_limits_invalid", {"override": override}
         )
     for value in override:
         try:
             positive("fatigue_limits", value)
         except ValidationError:
             raise ValidationError(
-                "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+                "fatigue_limits", "fatigue_limits_invalid", {"override": override}
             ) from None
 
 
@@ -214,7 +216,11 @@ def validate_strength_options(options: StrengthOptions) -> None:
     always-passing check.
     """
     if not isinstance(options, StrengthOptions):
-        raise ValidationError("options", f"must be a StrengthOptions; got {type(options).__name__}")
+        raise ValidationError(
+            "options",
+            "wrong_type",
+            {"expected": "StrengthOptions", "actual": type(options).__name__},
+        )
     integer(
         "precision_grade",
         options.precision_grade,
@@ -225,7 +231,7 @@ def validate_strength_options(options: StrengthOptions) -> None:
     canonical_support(options.support)
     if not isinstance(options.speed_increasing, bool):
         raise ValidationError(
-            "speed_increasing", f"must be a boolean; got {options.speed_increasing!r}"
+            "speed_increasing", "boolean_required", {"value": options.speed_increasing}
         )
     positive("contact_safety_factor", options.contact_safety_factor)
     positive("bending_safety_factor", options.bending_safety_factor)
@@ -461,10 +467,16 @@ def strength_check(
     see :class:`StrengthOptions`.
     """
     if not isinstance(design, GearDesignInput):
-        raise ValidationError("design", f"must be a GearDesignInput; got {type(design).__name__}")
+        raise ValidationError(
+            "design",
+            "wrong_type",
+            {"expected": "GearDesignInput", "actual": type(design).__name__},
+        )
     if geometry is not None and not isinstance(geometry, GearPairGeometry):
         raise ValidationError(
-            "geometry", f"must be a GearPairGeometry; got {type(geometry).__name__}"
+            "geometry",
+            "wrong_type",
+            {"expected": "GearPairGeometry", "actual": type(geometry).__name__},
         )
     options = StrengthOptions() if options is None else options
     validate_strength_options(options)

@@ -340,15 +340,19 @@ def _parse(spec: FieldSpec, raw: object) -> object:
         return raw
     text = raw.strip()
     if not text:
-        raise ValidationError(spec.path, "不能为空")
+        raise ValidationError(spec.path, "form_empty", language="zh")
     try:
         number = float(text)
     except ValueError:
-        raise ValidationError(spec.path, f"必须是数字，当前为“{text}”") from None
+        raise ValidationError(
+            spec.path, "form_not_number", {"text": text}, language="zh"
+        ) from None
     if spec.kind is int:
         if number.is_integer():
             return int(number)
-        raise ValidationError(spec.path, f"必须是整数，当前为“{text}”")
+        raise ValidationError(
+            spec.path, "form_not_integer", {"text": text}, language="zh"
+        )
     return number
 
 
@@ -363,8 +367,15 @@ def _check_hardness_range(name: str, hardness: float) -> None:
     if not category.hardness_min <= hardness <= category.hardness_max:
         raise ValidationError(
             "hardness_hbs",
-            f"硬度 {hardness:g} HBS 超出材料 {name} 的推荐范围 "
-            f"{category.hardness_min:g}–{category.hardness_max:g} {category.unit}",
+            "hardness_out_of_range",
+            {
+                "hardness": hardness,
+                "material": name,
+                "minimum": category.hardness_min,
+                "maximum": category.hardness_max,
+                "unit": category.unit,
+            },
+            language="zh",
         )
 
 
@@ -392,7 +403,7 @@ def _build_once(values: Mapping[str, object]) -> tuple[GearDesignInput, Strength
         except ValidationError as exc:
             # The lookup names the material ``"material"``; the form field is the name.
             field = "name" if exc.field == "material" else exc.field
-            raise ValidationError(f"{prefix}.{field}", exc.message) from None
+            raise ValidationError(f"{prefix}.{field}", exc.code, exc.params) from None
         return GearMaterial(
             name=name,
             heat_treatment=parsed[f"{prefix}.heat_treatment"],

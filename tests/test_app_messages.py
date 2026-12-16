@@ -85,7 +85,7 @@ def test_a_failed_stage_is_described_in_chinese() -> None:
         "受力分析失败：knot"
     )
     failure = DesignFailure(
-        "geometry", ValidationError("involute", "theta iteration is singular")
+        "geometry", ValidationError("involute", "theta_singular")
     )
     assert describe_failure(failure) == "几何计算失败：theta iteration is singular"
 
