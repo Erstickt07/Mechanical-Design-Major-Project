@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import tempfile
@@ -14,6 +15,27 @@ import pytest
 # PySide6 are both installed Matplotlib must be told which binding to load.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_API", "pyside6")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Keep pytest's cache out of a non-ASCII repository path.
+
+    Some Windows systems cannot create ``.pytest_cache`` below a path that
+    contains non-ASCII characters.  The cache only records convenience data,
+    so move it to an ASCII temporary directory in that case.
+    """
+    root = str(config.rootpath)
+    if root.isascii():
+        return
+    cache = getattr(config, "cache", None)
+    if cache is None:
+        return
+    digest = hashlib.sha1(root.encode("utf-8")).hexdigest()[:12]
+    cache_dir = Path(tempfile.gettempdir()) / "pytest-cache" / digest
+    # Create it with ordinary permissions: pytest's own atomic cache setup
+    # changes the directory mode and can fail under hardened Windows shells.
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache._cachedir = cache_dir
 
 
 @pytest.fixture(scope="session")
