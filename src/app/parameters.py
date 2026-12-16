@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from src.app.messages import error_text
+from src.app.messages import LOAD_CONDITION_LABELS, SUPPORT_LABELS, error_text
 from src.core import StrengthOptions, validate_strength_options
 from src.data import (
     FATIGUE_LIMIT_DATABASE,
@@ -99,22 +99,6 @@ MATERIAL_CATEGORY_LABELS: dict[str, str] = {
     "V_alloy_cast": "调质合金铸钢",
     "V_carbon_cast": "调质碳素铸钢",
 }
-
-#: Human-readable labels of the load conditions of table 10-2.
-LOAD_CONDITION_LABELS: dict[str, str] = {
-    "uniform": "均匀平稳",
-    "light_impact": "轻微冲击",
-    "moderate_impact": "中等冲击",
-    "heavy_impact": "严重冲击",
-}
-
-#: Shaft support arrangements of table 10-4.
-SUPPORT_LABELS: dict[str, str] = {
-    "symmetric": "对称布置",
-    "non_symmetric": "非对称布置",
-    "cantilever": "悬臂布置",
-}
-
 
 @dataclass(frozen=True, slots=True)
 class FieldSpec:

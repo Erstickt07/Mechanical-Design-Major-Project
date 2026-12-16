@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from math import degrees
 
 from src.app.design_run import DesignResult
+from src.app.messages import GEAR_LABELS
 from src.core.forces import MeshForces
 
 __all__ = ["EMPTY_TABLES", "ResultTable", "Row", "result_tables"]
@@ -141,7 +142,10 @@ def _contact_rows(result: DesignResult) -> list[Row]:
         ("齿面接触应力 σ_H (MPa)", (contact.stress_mpa,)),
         ("许用接触应力（小齿轮）[σ_H]₁ (MPa)", (contact.allowable_mpa[0],)),
         ("许用接触应力（大齿轮）[σ_H]₂ (MPa)", (contact.allowable_mpa[1],)),
-        ("控制齿轮（许用应力较小者）", (contact.governing_gear,)),
+        (
+            "控制齿轮（许用应力较小者）",
+            (GEAR_LABELS.get(contact.governing_gear, contact.governing_gear),),
+        ),
         ("安全裕度 [σ_H] − σ_H (MPa)", (contact.margin_mpa,)),
         ("应力利用率 σ_H / [σ_H] (%)", (100.0 * contact.utilisation,)),
         ("结论", (_verdict(contact.satisfied),)),

@@ -77,7 +77,7 @@ def test_default_result_fills_every_table(qt_app):
 
     contact = named_values(panel, "contact")
     assert contact["齿面接触应力 σ_H (MPa)"] == [result.strength.contact.stress_mpa]
-    assert contact["控制齿轮（许用应力较小者）"] == [result.strength.contact.governing_gear]
+    assert contact["控制齿轮（许用应力较小者）"] == ["大齿轮"]
     assert contact["结论"] == ["通过"]
 
     loads = named_values(panel, "load-factors")

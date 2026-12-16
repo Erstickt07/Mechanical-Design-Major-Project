@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.app.design_run import DesignFailure
-from src.app.messages import describe_failure, error_text
+from src.app.messages import describe_failure, display_value, error_text
 from src.app.parameters import FieldError, path_for_field
 from src.data.errors import ValidationError
 from src.data.validation import integer, positive
@@ -87,3 +87,18 @@ def test_a_failed_stage_is_described_in_chinese() -> None:
 
 def test_other_exceptions_are_not_rewritten() -> None:
     assert describe_failure(RuntimeError("must not be empty")) == "must not be empty"
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "expected"),
+    [
+        ("options.load_condition", "heavy_impact", "严重冲击"),
+        ("options.support", "cantilever", "悬臂布置"),
+        ("options.load_condition", "unknown", "unknown"),
+        ("gear_pair.module_mm", 2.0, 2.0),
+    ],
+)
+def test_option_keys_are_shown_with_the_form_labels(
+    path: str, value: object, expected: object
+) -> None:
+    assert display_value(path, value) == expected
