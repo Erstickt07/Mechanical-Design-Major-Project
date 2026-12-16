@@ -17,6 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_API", "pyside6")
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Keep pytest's cache out of a non-ASCII repository path.
 
@@ -27,15 +28,18 @@ def pytest_configure(config: pytest.Config) -> None:
     root = str(config.rootpath)
     if root.isascii():
         return
-    cache = getattr(config, "cache", None)
-    if cache is None:
-        return
     digest = hashlib.sha1(root.encode("utf-8")).hexdigest()[:12]
     cache_dir = Path(tempfile.gettempdir()) / "pytest-cache" / digest
     # Create it with ordinary permissions: pytest's own atomic cache setup
     # changes the directory mode and can fail under hardened Windows shells.
     cache_dir.mkdir(parents=True, exist_ok=True)
-    cache._cachedir = cache_dir
+    cache = getattr(config, "cache", None)
+    if cache is None:
+        # The cache provider has not built its Cache yet: steer that build.
+        config._inicache["cache_dir"] = str(cache_dir)
+    else:
+        # A provider version that ran first has already built the Cache.
+        cache._cachedir = cache_dir
 
 
 @pytest.fixture(scope="session")
