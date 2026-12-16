@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Add a standing static audit for the message catalog: `tests/test_error_codes.py` scans `src/` with `ast`, requires every `ValidationError` and literal `format_message` code to exist in `MESSAGES`, rejects unapproved dynamic codes, and checks that every catalog entry is referenced; the two gear codes built dynamically by `StrengthReport.remedies()` are listed explicitly (#63).
 - Write the option labels of the CSV parameter table and the governing gear of the contact table with the same Chinese wording as the form and results page; the load-condition, support and gear label maps are shared from `src/app/messages.py` instead of emitting `uniform`, `non_symmetric` and `wheel` (#46).
 - Replace the window's regex-based error translation with stable `ValidationError` codes and an English/Chinese message catalog: data, core and drawing errors carry a code and parameters, the form keeps that code when it re-wraps an error, strength remedies are formatted by the same catalog, and the kernel still defaults to English while the GUI renders Chinese (#43).
 - Validate every `StrengthOptions` field at the start of `strength_check()`: precision grade, load condition, support, speed-increasing flag, the two safety factors and the elastic coefficient (positive finite numbers), plus the optional fatigue-limit overrides; the parameter form reuses the same check. A negative elastic coefficient can no longer report a passing contact check (#42).
