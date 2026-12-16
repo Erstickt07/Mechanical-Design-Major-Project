@@ -157,14 +157,16 @@ tests/           pytest suite
 
 ## Status
 
-All seven milestones (M1–M7) are complete.  The current suite has 433 passing tests
+All seven milestones (M1–M7) are complete.  The current suite has 468 passing tests
 and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
 (#12), the defense notes and the test/CI hardening (#11); the manual is in
 [docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
 closes issue #23; the first software release is v0.5.0.  Interactive drawing
 and DXF, the MVC split and performance
 are post-milestone enhancements tracked in issues #29, #30, #28 and #37; the
-remaining known defects are #42 and #43.  #41 is closed by defining the
+remaining known defect is #43.  #42 is closed by validating every
+`StrengthOptions` field in `strength_check()` (the form reuses the same check);
+#41 is closed by defining the
 `GearMaterial` fatigue-limit fields as a descriptive A.7 snapshot that the
 check does not read; #35 was closed by removing PyQt6 from the development
 environment.

@@ -106,6 +106,7 @@ def test_errors_of_every_section_are_attributed() -> None:
     values["options.load_condition"] = "bogus"
     values["options.support"] = "bogus"
     values["options.contact_safety_factor"] = 0.0
+    values["options.bending_safety_factor"] = -1.4
     values["options.elastic_coefficient"] = -189.8
     paths = [error.path for error in collect_errors(values)]
     assert paths == [
@@ -116,6 +117,7 @@ def test_errors_of_every_section_are_attributed() -> None:
         "options.load_condition",
         "options.support",
         "options.contact_safety_factor",
+        "options.bending_safety_factor",
         "options.elastic_coefficient",
     ]
 

@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from src.app.messages import translate_message
-from src.core import StrengthOptions
+from src.core import StrengthOptions, validate_strength_options
 from src.data import (
     FATIGUE_LIMIT_DATABASE,
     GearDesignInput,
@@ -23,7 +23,6 @@ from src.data import (
     GearPairParameters,
     OperatingConditions,
     ValidationError,
-    application_factor,
     default_design_input,
     fatigue_limits,
     material_strength_data,
@@ -31,12 +30,9 @@ from src.data import (
 from src.data.tables import (
     APPLICATION_FACTORS,
     MATERIAL_STRENGTH_TABLE,
-    MAX_PRECISION_GRADE,
-    MIN_PRECISION_GRADE,
     SUPPORT_ARRANGEMENTS,
     canonical_support,
 )
-from src.data.validation import integer, positive
 
 __all__ = [
     "FIELD_SPECS",
@@ -415,21 +411,12 @@ def _build_once(values: Mapping[str, object]) -> tuple[GearDesignInput, Strength
         **{name: parsed[f"options.{name}"] for name in _field_names(StrengthOptions)
            if name not in UNEXPOSED_OPTION_FIELDS}
     )
-    # ``StrengthOptions`` itself is not validated; check its free choices here
-    # so a wrong value is reported before the calculation starts.
-    integer(
-        "precision_grade",
-        options.precision_grade,
-        minimum=MIN_PRECISION_GRADE,
-        maximum=MAX_PRECISION_GRADE,
-    )
-    application_factor(options.load_condition)
+    # The kernel owns the option rules; validate them here as well so a wrong
+    # value is reported on its form field before the calculation starts.
+    validate_strength_options(options)
     # The form offers the canonical keys; ``StrengthOptions`` also accepts
     # the alias ``"asymmetric"`` that its default uses.
     options = replace(options, support=canonical_support(options.support))
-    positive("contact_safety_factor", options.contact_safety_factor)
-    positive("bending_safety_factor", options.bending_safety_factor)
-    positive("elastic_coefficient", options.elastic_coefficient)
 
     return design, options
 
