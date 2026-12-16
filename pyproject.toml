@@ -12,7 +12,6 @@ select = ["E", "F", "W", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-qt_api = "pyside6"
 
 [tool.coverage.run]
 # Only the application code counts; tests and local helpers do not.
