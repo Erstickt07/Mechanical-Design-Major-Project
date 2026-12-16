@@ -143,7 +143,8 @@ def test_non_positive_tooth_counts_rejected(field: str, value: object) -> None:
         make_pair(**{field: value})
 
     assert excinfo.value.field == field
-    assert "at least 1" in excinfo.value.message
+    assert excinfo.value.code == "below_minimum"
+    assert excinfo.value.params["minimum"] == 1
 
 
 @pytest.mark.parametrize(
@@ -392,7 +393,7 @@ def test_design_input_requires_model_instances(field: str, value: object) -> Non
         GearDesignInput(**values)
 
     assert excinfo.value.field == field
-    assert "must be a" in excinfo.value.message
+    assert excinfo.value.code == "wrong_type"
 
 
 def test_validation_error_is_value_error_with_field() -> None:
@@ -402,8 +403,9 @@ def test_validation_error_is_value_error_with_field() -> None:
     error = excinfo.value
     assert isinstance(error, ValueError)
     assert error.field == "module_mm"
-    assert error.message == "must be greater than 0; got 0.0"
-    assert str(error) == "module_mm: must be greater than 0; got 0.0"
+    assert error.code == "not_positive"
+    assert error.params == {"number": 0.0}
+    assert str(error) == f"module_mm: {error.message}"
 
 
 def test_models_are_immutable() -> None:

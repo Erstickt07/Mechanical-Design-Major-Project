@@ -26,7 +26,6 @@ from src.app.result_tables import (
     EMPTY_TABLES,
     ResultTable,
     Row,
-    remedies,
     result_tables,
 )
 
@@ -159,7 +158,7 @@ class ResultsPanel(QWidget):
         report = result.strength
         self._set_level("ok" if report.satisfied else "fail")
         self.verdict_label.setText(VERDICT_OK if report.satisfied else VERDICT_FAIL)
-        suggestions = remedies(report)
+        suggestions = report.remedies(language="zh")
         self.remedies_label.setText("\n".join(f"• {text}" for text in suggestions))
         self.remedies_label.setVisible(bool(suggestions))
 

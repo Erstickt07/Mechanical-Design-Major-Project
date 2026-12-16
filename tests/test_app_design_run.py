@@ -51,7 +51,7 @@ def test_geometry_failure_names_the_stage_and_the_field() -> None:
         run_design(design)
     assert info.value.stage == "geometry"
     assert isinstance(info.value.error, ValidationError)
-    assert "pointed" in str(info.value)
+    assert info.value.error.code == "pointed_tip"
     assert info.value.field_path == "gear_pair.pinion_profile_shift"
 
 
@@ -72,7 +72,7 @@ def test_strength_failure_names_the_stage() -> None:
     with pytest.raises(DesignFailure) as info:
         run_design(design)
     assert info.value.stage == "strength check"
-    assert "no fatigue data" in str(info.value)
+    assert info.value.error.code == "no_fatigue_data"
     # The kernel names "material" for both gears, so the run cannot tell which
     # gear is wrong; the form builder attributes that case itself.
     assert info.value.field_path is None

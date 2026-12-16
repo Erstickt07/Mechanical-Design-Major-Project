@@ -38,6 +38,7 @@ from math import cos, pi, sin, sqrt
 from typing import Mapping
 
 from src.data.errors import ValidationError
+from src.data.messages import format_message
 from src.data.models import GearDesignInput, GearMaterial
 from src.data.tables import (
     MAX_PRECISION_GRADE,
@@ -346,11 +347,13 @@ class StrengthReport:
         """``True`` when both the bending and the contact checks pass."""
         return self.contact.satisfied and all(item.satisfied for item in self.bending)
 
-    def remedies(self) -> tuple[str, ...]:
+    def remedies(self, language: str = "en") -> tuple[str, ...]:
         """Suggested changes for every check that fails, in textbook order.
 
         The quantitative hints hold the load factors and allowables fixed, so
         they are first estimates: re-run the check after changing the design.
+        ``language`` selects the wording; the default English is what reports
+        and exports use, while the GUI asks for Chinese.
         """
         suggestions: list[str] = []
         if not self.contact.satisfied:
@@ -358,21 +361,28 @@ class StrengthReport:
             needed = self.contact.utilisation ** (2.0 / 3.0)
             diameter = self.forces.pitch_diameter_mm
             suggestions.append(
-                "Contact fatigue fails: use a material or heat treatment with a higher "
-                "sigma_Hlim, increase the face width, or increase the diameter; at the "
-                "current phi_d the reference diameter should grow from "
-                f"{diameter:.2f} mm to about {diameter * needed:.2f} mm."
+                format_message(
+                    "remedy_contact",
+                    {"diameter": diameter, "grown": diameter * needed},
+                    language=language,
+                )
             )
         for item in self.bending:
             if item.satisfied:
                 continue
             suggestions.append(
-                f"Bending fatigue of the {item.gear} fails (sigma_F = {item.stress_mpa:.1f} MPa "
-                f"> [sigma_F] = {item.allowable_mpa:.1f} MPa): increase the module or face width, "
-                "use a positive profile shift, or a material with a higher sigma_Flim; "
-                # ``sigma_F`` scales as ``m^(-2)`` (``F_t`` and ``b m`` both follow ``m``).
-                "with the current tooth numbers the module should grow by a factor of about "
-                f"{sqrt(item.utilisation):.3f}."
+                format_message(
+                    "remedy_bending",
+                    {
+                        "gear": format_message(f"gear_{item.gear}", language=language),
+                        # ``sigma_F`` scales as ``m^(-2)`` (``F_t`` and
+                        # ``b m`` both follow ``m``).
+                        "stress": item.stress_mpa,
+                        "allowable": item.allowable_mpa,
+                        "factor": sqrt(item.utilisation),
+                    },
+                    language=language,
+                )
             )
         return tuple(suggestions)
 

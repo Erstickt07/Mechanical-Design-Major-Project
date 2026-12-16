@@ -10,15 +10,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from math import degrees, sqrt
+from math import degrees
 
 from src.app.design_run import DesignResult
 from src.core.forces import MeshForces
 
-#: Chinese names of the gears in the bending items of the report.
-GEAR_LABELS: dict[str, str] = {"pinion": "小齿轮", "wheel": "大齿轮"}
-
-__all__ = ["EMPTY_TABLES", "ResultTable", "Row", "remedies", "result_tables"]
+__all__ = ["EMPTY_TABLES", "ResultTable", "Row", "result_tables"]
 
 #: A table row: ``(quantity, raw values...)``.
 Row = tuple[str, tuple[object, ...]]
@@ -105,37 +102,6 @@ def _torque_rows(result: DesignResult) -> list[Row]:
         ("小齿轮转速 n₁ (r/min)", (forces.pinion_speed_rpm,)),
         ("大齿轮转速 n₂ (r/min)", (forces.wheel_speed_rpm,)),
     ]
-
-def remedies(report) -> tuple[str, ...]:
-    """Suggested changes for every failed check, in Chinese.
-
-    The wording follows :meth:`~src.core.strength.StrengthReport.remedies`
-    and uses the same first estimates, which hold the load factors and the
-    allowable stresses fixed.
-    """
-    suggestions: list[str] = []
-    contact = report.contact
-    if not contact.satisfied:
-        # With ``b = phi_d d1`` the contact stress scales as ``d1^(-3/2)``.
-        diameter = report.forces.pitch_diameter_mm
-        grown = diameter * contact.utilisation ** (2.0 / 3.0)
-        suggestions.append(
-            "齿面接触疲劳强度不足：改用 σ_Hlim 更高的材料或热处理、加大齿宽或增大直径；"
-            f"按当前齿宽系数，分度圆直径应从 {diameter:.2f} mm 增大到约 {grown:.2f} mm。"
-        )
-    for item in report.bending:
-        if item.satisfied:
-            continue
-        # ``sigma_F`` scales as ``m^(-2)`` (``F_t`` and ``b m`` both follow ``m``).
-        factor = sqrt(item.utilisation)
-        suggestions.append(
-            f"{GEAR_LABELS.get(item.gear, item.gear)}齿根弯曲疲劳强度不足"
-            f"（σ_F = {item.stress_mpa:.1f} MPa > [σ_F] = {item.allowable_mpa:.1f} MPa）："
-            "增大模数或齿宽、采用正变位，或改用 σ_Flim 更高的材料；"
-            f"按当前齿数，模数应增大到约原来的 {factor:.3f} 倍。"
-        )
-    return tuple(suggestions)
-
 
 def _verdict(passed: bool) -> str:
     return "通过" if passed else "不通过"

@@ -462,7 +462,8 @@ def test_material_lookup_accepts_database_keys_in_any_spelling() -> None:
         assert row.material_key == "V_alloy_steel"
     with pytest.raises(ValidationError) as info:
         material_strength_data("20CrMnTi", 300.0)
-    assert "V_alloy_steel" in info.value.message
+    assert info.value.code == "no_fatigue_data"
+    assert "V_alloy_steel" in info.value.params["known"]
 
 
 def test_material_lookup_by_name_uses_the_single_row() -> None:

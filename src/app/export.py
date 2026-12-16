@@ -16,7 +16,7 @@ from pathlib import Path
 
 from src.app.design_run import DesignResult
 from src.app.parameters import FIELD_SPECS, design_values
-from src.app.result_tables import ResultTable, remedies, result_tables
+from src.app.result_tables import ResultTable, result_tables
 from src.viz.drawing import DEFAULT_DRAWING_OPTIONS, DrawingOptions, gear_pair_figure
 from src.viz.placement import MeshingLayout
 
@@ -66,7 +66,7 @@ def result_tables_with_input(result: DesignResult) -> tuple[ResultTable, ...]:
         verdict_rows.append(
             (f"{label}齿根弯曲疲劳校核", ("通过" if item.satisfied else "不通过",))
         )
-    verdict_rows.extend(("调整建议", (text,)) for text in remedies(report))
+    verdict_rows.extend(("调整建议", (text,)) for text in report.remedies(language="zh"))
     return (
         ResultTable("parameters", "设计参数", ("项目", "数值"), parameters),
         *result_tables(result),
