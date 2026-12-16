@@ -40,12 +40,15 @@ from typing import Mapping
 from src.data.errors import ValidationError
 from src.data.models import GearDesignInput, GearMaterial
 from src.data.tables import (
+    MAX_PRECISION_GRADE,
+    MIN_PRECISION_GRADE,
     LoadFactors,
     allowable_bending_stress,
     allowable_contact_stress,
     application_factor,
     bending_life_factor,
     bending_tooth_width_distribution_factor,
+    canonical_support,
     contact_life_factor,
     dynamic_factor,
     fatigue_limits,
@@ -53,6 +56,7 @@ from src.data.tables import (
     tooth_load_distribution_factor,
     tooth_width_distribution_factor,
 )
+from src.data.validation import integer, positive
 
 from .forces import ForceComponents, MeshForces, mesh_forces
 from .geometry import GearPairGeometry, gear_pair_geometry
@@ -68,6 +72,7 @@ __all__ = [
     "bending_stress",
     "contact_stress",
     "stress_cycles",
+    "validate_strength_options",
     "strength_check",
 ]
 
@@ -182,6 +187,51 @@ class StrengthOptions:
     contact_fatigue_limits_mpa: tuple[float, float] | None = None
     #: ``[sigma_Flim]`` overrides in MPa as ``(pinion, wheel)``.
     bending_fatigue_limits_mpa: tuple[float, float] | None = None
+
+
+def _validate_fatigue_limits(override: object) -> None:
+    """Reject an override that is not two positive finite MPa values."""
+    if override is None:
+        return
+    if not isinstance(override, (tuple, list)) or len(override) != 2:
+        raise ValidationError(
+            "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+        )
+    for value in override:
+        try:
+            positive("fatigue_limits", value)
+        except ValidationError:
+            raise ValidationError(
+                "fatigue_limits", f"must be two positive MPa values; got {override!r}"
+            ) from None
+
+
+def validate_strength_options(options: StrengthOptions) -> None:
+    """Validate every field of *options* and raise ``ValidationError``.
+
+    The kernel and the parameter form share this check, so no option that
+    can reach :func:`strength_check` produces a meaningless stress or an
+    always-passing check.
+    """
+    if not isinstance(options, StrengthOptions):
+        raise ValidationError("options", f"must be a StrengthOptions; got {type(options).__name__}")
+    integer(
+        "precision_grade",
+        options.precision_grade,
+        minimum=MIN_PRECISION_GRADE,
+        maximum=MAX_PRECISION_GRADE,
+    )
+    application_factor(options.load_condition)
+    canonical_support(options.support)
+    if not isinstance(options.speed_increasing, bool):
+        raise ValidationError(
+            "speed_increasing", f"must be a boolean; got {options.speed_increasing!r}"
+        )
+    positive("contact_safety_factor", options.contact_safety_factor)
+    positive("bending_safety_factor", options.bending_safety_factor)
+    positive("elastic_coefficient", options.elastic_coefficient)
+    _validate_fatigue_limits(options.contact_fatigue_limits_mpa)
+    _validate_fatigue_limits(options.bending_fatigue_limits_mpa)
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,11 +441,7 @@ def _limits(
     contact: bool,
 ) -> tuple[float, float]:
     if override is not None:
-        if len(override) != 2 or any(not (value > 0) for value in override):
-            raise ValidationError(
-                "fatigue_limits", f"must be two positive MPa values; got {override!r}"
-            )
-        return override
+        return tuple(override)
     index = 0 if contact else 1
     return tuple(
         fatigue_limits(material, hbs)[index]
@@ -421,8 +467,7 @@ def strength_check(
             "geometry", f"must be a GearPairGeometry; got {type(geometry).__name__}"
         )
     options = StrengthOptions() if options is None else options
-    if not isinstance(options, StrengthOptions):
-        raise ValidationError("options", f"must be a StrengthOptions; got {type(options).__name__}")
+    validate_strength_options(options)
 
     geometry = geometry if geometry is not None else gear_pair_geometry(design.gear_pair)
     pair = design.gear_pair

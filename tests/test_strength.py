@@ -15,6 +15,7 @@ from src.core.strength import (
     contact_ratio_factors,
     contact_stress,
     stress_cycles,
+    validate_strength_options,
     zone_factor,
 )
 from src.data import (
@@ -369,3 +370,88 @@ class TestDataSurface:
         assert [item["gear"] for item in data["bending"]] == ["pinion", "wheel"]
         assert data["forces"]["tangential_n"] == pytest.approx(2925.86, rel=1e-5)
         assert isinstance(data["remedies"], list)
+
+
+# ---------------------------------------------------------------------------
+# Option validation (issue #42)
+# ---------------------------------------------------------------------------
+
+
+class TestOptionsValidation:
+    @pytest.mark.parametrize(
+        "value", [0.0, -1.0, math.inf, -math.inf, math.nan, "189.8", True]
+    )
+    def test_rejects_non_positive_or_non_finite_elastic_coefficient(
+        self, value: object
+    ) -> None:
+        options = StrengthOptions(elastic_coefficient=value)  # type: ignore[arg-type]
+        with pytest.raises(ValidationError) as info:
+            strength_check(default_design_input(), options=options)
+        assert info.value.field == "elastic_coefficient"
+
+    @pytest.mark.parametrize(
+        "name", ["contact_safety_factor", "bending_safety_factor"]
+    )
+    @pytest.mark.parametrize("value", [0.0, -1.0, math.inf, -math.inf, math.nan, "1.0"])
+    def test_rejects_invalid_safety_factors(self, name: str, value: object) -> None:
+        options = replace(StrengthOptions(), **{name: value})
+        with pytest.raises(ValidationError) as info:
+            strength_check(default_design_input(), options=options)
+        assert info.value.field == name
+
+    def test_negative_safety_factor_with_override_is_rejected(self) -> None:
+        # Before the unified validation this divided by a negative while
+        # building [sigma_H] and could report a passing contact check.
+        options = StrengthOptions(
+            contact_fatigue_limits_mpa=(600.0, 550.0),
+            contact_safety_factor=-1.0,
+        )
+        with pytest.raises(ValidationError) as info:
+            strength_check(default_design_input(), options=options)
+        assert info.value.field == "contact_safety_factor"
+
+    @pytest.mark.parametrize(
+        "override",
+        [
+            (600.0, -1.0),
+            (600.0, 0.0),
+            (600.0, math.inf),
+            (600.0, math.nan),
+            ("600", 550.0),
+            (600.0,),
+            (600.0, 550.0, 500.0),
+            600.0,
+        ],
+    )
+    def test_rejects_invalid_fatigue_limit_overrides(self, override: object) -> None:
+        options = StrengthOptions(
+            contact_fatigue_limits_mpa=override,  # type: ignore[arg-type]
+            bending_fatigue_limits_mpa=override,  # type: ignore[arg-type]
+        )
+        with pytest.raises(ValidationError) as info:
+            strength_check(default_design_input(), options=options)
+        assert info.value.field == "fatigue_limits"
+
+    @pytest.mark.parametrize(
+        ("options", "field"),
+        [
+            (StrengthOptions(precision_grade=4), "precision_grade"),
+            (StrengthOptions(precision_grade=13), "precision_grade"),
+            (StrengthOptions(precision_grade=True), "precision_grade"),  # type: ignore[arg-type]
+            (StrengthOptions(load_condition="bogus"), "load_condition"),
+            (StrengthOptions(support="bogus"), "support"),
+            (StrengthOptions(speed_increasing="yes"), "speed_increasing"),  # type: ignore[arg-type]
+        ],
+    )
+    def test_rejects_invalid_choice_fields(
+        self, options: StrengthOptions, field: str
+    ) -> None:
+        with pytest.raises(ValidationError) as info:
+            strength_check(default_design_input(), options=options)
+        assert info.value.field == field
+
+    def test_accepts_valid_options_and_rejects_wrong_type(self) -> None:
+        assert validate_strength_options(StrengthOptions()) is None
+        with pytest.raises(ValidationError) as info:
+            validate_strength_options({})  # type: ignore[arg-type]
+        assert info.value.field == "options"

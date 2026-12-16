@@ -35,6 +35,7 @@ from src.core.strength import (
     contact_stress,
     strength_check,
     stress_cycles,
+    validate_strength_options,
     zone_factor,
 )
 
@@ -49,6 +50,7 @@ __all__ = [
     "bending_stress",
     "contact_stress",
     "stress_cycles",
+    "validate_strength_options",
     "strength_check",
     "GearGeometry",
     "GearPairGeometry",
