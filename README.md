@@ -26,11 +26,11 @@ animation:
 
 ## Download
 
-Release **v0.5.0** provides the stand-alone Windows build as
-[`GearDesign-slim.zip`](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/download/v0.5.0/GearDesign-slim.zip):
+Release **v1.0** (formal release) provides the stand-alone Windows build as
+[`GearDesign-slim.zip`](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/download/v1.0/GearDesign-slim.zip):
 unzip it and run `GearDesign\GearDesign.exe`; no Python installation is
-required. See the [release page](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/tag/v0.5.0)
-for the source and release notes.
+required. See the [release page](https://github.com/Erstickt07/Mechanical-Design-Major-Project/releases/tag/v1.0)
+for the source and release notes.  The earlier v0.5.0 was the first release.
 
 ## Design result
 
@@ -157,18 +157,19 @@ tests/           pytest suite
   run, every parameter, the worked assignment, export and re-run.
 - Defense notes: [docs/defense/答辩提纲.md](docs/defense/答辩提纲.md) — the
   principle behind each result and the questions to expect.
-- Report (PDF): `docs/summary/summary.pdf`, version v0.5 (document revision;
-  software release v0.5.0): task, theory, the build record of M1–M7, results,
+- Report (PDF): `docs/summary/summary.pdf`, version v1.0 (software release
+  v1.0): task, theory, the build record of M1–M7, results,
   verification and the remaining enhancements; the LaTeX source is kept
   locally by the issue #23 convention.
 
 ## Status
 
 All seven milestones (M1–M7) are complete.  The current suite has 480 passing tests
-and 98.6 % line coverage; CI fails below 90 %.  M7 adds the user manual
+and 97.8 % line coverage; CI fails below 90 %.  M7 adds the user manual
 (#12), the defense notes and the test/CI hardening (#11); the manual is in
-[docs/manual/用户手册.md](docs/manual/用户手册.md).  The final report v0.5
-closes issue #23; the first software release is v0.5.0.  Interactive drawing
+[docs/manual/用户手册.md](docs/manual/用户手册.md).  Issue #23 was closed by
+the earlier v0.5 report, and the first software release was v0.5.0; the
+current formal release is v1.0.  Interactive drawing
 and DXF, the MVC split and performance
 are post-milestone enhancements tracked in issues #29, #30, #28 and #37;
 #46 is closed by writing the shared Chinese labels of the load condition,
