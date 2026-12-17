@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [1.0] - 2026-12-17
+
+- Release v1.0 as the formal release of the completed M1–M7 line, with the post-M7 fixes (#41, #42, #43, #46, #63, #64) included; ship the updated Windows build and report.
 
 - Remove the unused `qt_api` pytest option and move pytest's cache to an ASCII temporary directory when the repository path is not ASCII, with a documented `-p no:cacheprovider` fallback for Windows (#64).
 - Add a standing static audit for the message catalog: `tests/test_error_codes.py` scans `src/` with `ast`, requires every `ValidationError` and literal `format_message` code to exist in `MESSAGES`, rejects unapproved dynamic codes, and checks that every catalog entry is referenced; the two gear codes built dynamically by `StrengthReport.remedies()` are listed explicitly (#63).
